@@ -198,8 +198,12 @@ Stretch (in if time): Actor alarm on `ServiceDay` the evening before to mark no-
 6. **Demo setup.** Seed includes the demo phones as registered; pincode 560001 tomorrow has exactly one slot left for
    the race. An admin endpoint (shared secret) `POST /admin/reset-demo` restores seed state between rehearsals.
 7. **Phone format.** Webhook receives E.164 (`+91…`/`+1…`); Actor names use the digits without `+`.
-8. **Trace ID into MCP.** The DV function writes `trace-<phonehash>` -> trace_id in KV (TTL 15 min); the MCP server reads
-   it by the caller number it receives (or call_control_id if Telnyx passes it — day-1 check). The model never carries it.
+8. **Caller identity + trace ID into MCP (revised after research/model-tool-calling.md).** Telnyx MCP calls carry only
+   `_meta.telnyx_conversation_id` — no caller number. The DV function mints a short-lived signed per-call token
+   (caller phone + trace_id + expiry) and returns it encrypted in `encrypted_dynamic_variables.mcp_token`; the MCP server
+   is attached with `api_key_ref: "{{mcp_token | mcp_enc_key}}"` and verifies the bearer token to learn caller + trace_id.
+   Fallback: conversation_id -> caller via the Conversations API, cached in KV. The model never carries identity.
+   Tool results: one `content[0].text` with compact JSON incl. a `say` line; assistant model GLM-5.2 (A/B vs Kimi-K2.6).
 9. **Status privacy.** A ticket number that belongs to another phone gets no details: "I can only share updates with
    the number registered on that ticket. I can arrange a call back to that number." Overdue = visit date passed and
    ticket not closed, or open > 48 hours with no visit scheduled.
