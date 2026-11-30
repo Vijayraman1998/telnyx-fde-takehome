@@ -8,6 +8,7 @@ export type NextStep =
   | "explain_charges"
   | "confirm_and_register"
   | "installation_details"
+  | "confirm_place"
   | "offer_slots"
   | "confirm_and_book"
   | "give_status"
@@ -257,6 +258,12 @@ export function nextStep(progress: Progress, toolName: string, result: JsonObjec
       ));
 
     case "get_slots":
+      if (result.booking_result === "place_not_confirmed") {
+        return guidance("confirm_place", suppliedInstruction(
+          result,
+          "Ask where the technician should visit before offering installation slots.",
+        ));
+      }
       if (Array.isArray(result.slots) && result.slots.length > 0 && result.booking_result !== "error") {
         return guidance("confirm_and_book", suppliedInstruction(
           result,

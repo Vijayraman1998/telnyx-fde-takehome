@@ -102,7 +102,7 @@ test("known caller profile includes active and expired products", async () => {
   assert.equal(result.products_on_file_spoken, "Insight-G ceiling fan and Pebble Shine fifteen litre water heater");
   assert.deepEqual(result.products_on_file.map((product: Payload) => product.warranty), ["active", "expired"]);
   assert.equal(result.visit_pincode, "560034");
-  assert.equal(typeof result.next, "string");
+  assert.equal(result.next, "Greet Priya by first name. If the caller has already said what they need, acknowledge it briefly and carry on with that; otherwise ask how you can help today. If a technician visit is needed, do not assume the address on file: ask whether to visit there or somewhere else.");
 });
 
 test("customer products and seeded tickets use spoken digit model names", async () => {
@@ -528,6 +528,31 @@ test("create_complaint requires both a clear confirmation and a non-empty summar
   assert.equal(created.complaint_result, "created");
 });
 
+test("get_slots requires a confirmed visit place before reading slots", async () => {
+  const { env, actor } = fakeEnvironment();
+  const readSlots = actor.slots.bind(actor);
+  let slotReads = 0;
+  actor.slots = async () => {
+    slotReads += 1;
+    return readSlots();
+  };
+  const expectedNext = "Before offering slots, ask the caller where the technician should visit: the address on file, if there is one, or somewhere else. If somewhere else, ask for the six-digit pincode and a nearby landmark, read the pincode back digit by digit and call check_pincode. Then call get_slots again.";
+
+  for (const args of [{}, { visit_place_confirmed: false }]) {
+    const result = await callTool(env, "get_slots", args);
+    assert.equal(result.booking_result, "place_not_confirmed");
+    assert.deepEqual(result.slots, []);
+    assert.equal(result.next, expectedNext);
+    assert.equal(result.next_step, "confirm_place");
+  }
+  assert.equal(slotReads, 0);
+
+  const confirmed = await callTool(env, "get_slots", { visit_place_confirmed: true });
+  assert.equal(confirmed.slots.length, 3);
+  assert.equal(confirmed.next_step, "confirm_and_book");
+  assert.equal(slotReads, 1);
+});
+
 test("action guards and idempotency run before strict schema validation", async () => {
   const { env } = fakeEnvironment();
   const caller = "+919800000002";
@@ -580,7 +605,7 @@ test("action guards and idempotency run before strict schema validation", async 
   assert.equal(unoffered.booking_result, "blocked");
   assert.equal(unoffered.reason, "slot_not_offered");
 
-  const slotResult = await callTool(env, "get_slots", {}, caller);
+  const slotResult = await callTool(env, "get_slots", { visit_place_confirmed: true }, caller);
   const bookingCore = { slot_id: slotResult.slots[0].slot_id as string, product: "geyser" };
   const missingBookingConfirmation = await callAction(env, "book_installation", bookingCore, caller);
   assert.equal(missingBookingConfirmation.booking_result, "blocked");
@@ -622,7 +647,7 @@ test("concurrent complaint and booking retries return one conversation ticket of
   assert.equal(complaints[0].ticket_id, complaints[1].ticket_id);
   assert.equal((await actor.session("test-conversation")).complaint?.ticket_id, complaints[0].ticket_id);
 
-  const slotResult = await callTool(env, "get_slots", {}, caller);
+  const slotResult = await callTool(env, "get_slots", { visit_place_confirmed: true }, caller);
   const bookingArgs = {
     slot_id: slotResult.slots[0].slot_id as string,
     product: "geyser",
@@ -675,7 +700,7 @@ test("action retries recover their tickets after an interrupted progress write",
   assert.equal(complaint.complaint_result, "created");
   assert.ok(complaint.ticket_id);
 
-  const slotResult = await callTool(env, "get_slots", {}, caller);
+  const slotResult = await callTool(env, "get_slots", { visit_place_confirmed: true }, caller);
   const bookingArgs = {
     slot_id: slotResult.slots[0].slot_id as string,
     product: "geyser",
@@ -709,7 +734,7 @@ test("book_installation guards offered slots and confirmation, then repeats the 
   assert.equal(unoffered.reason, "slot_not_offered");
   assert.equal(unoffered.next_step, "offer_slots");
 
-  const slotResult = await callTool(env, "get_slots", { pincode: "560034" }, caller);
+  const slotResult = await callTool(env, "get_slots", { pincode: "560034", visit_place_confirmed: true }, caller);
   assert.equal(slotResult.next_step, "confirm_and_book");
   const slot_id = slotResult.slots[0].slot_id as string;
   const confirmedArgs = { ...args, slot_id };
@@ -743,7 +768,7 @@ test("book_installation guards offered slots and confirmation, then repeats the 
 test("a contended slot requires a fresh get_slots result before another booking attempt", async () => {
   const { env, actor } = fakeEnvironment();
   const caller = "+919800000002";
-  const firstOffer = await callTool(env, "get_slots", {}, caller);
+  const firstOffer = await callTool(env, "get_slots", { visit_place_confirmed: true }, caller);
   const selected = firstOffer.slots[0].slot_id as string;
   assert.deepEqual(await actor.takeSlot(selected), { ok: true });
 
@@ -758,7 +783,7 @@ test("a contended slot requires a fresh get_slots result before another booking 
   assert.equal(contended.next_step, "offer_slots");
   assert.match(contended.next, /call get_slots again/);
 
-  const refreshed = await callTool(env, "get_slots", {}, caller);
+  const refreshed = await callTool(env, "get_slots", { visit_place_confirmed: true }, caller);
   const replacement = refreshed.slots[0].slot_id as string;
   assert.notEqual(replacement, selected);
   assert.equal((await actor.session("test-conversation")).slots_offered.includes(replacement), true);

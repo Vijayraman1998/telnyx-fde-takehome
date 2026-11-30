@@ -54,6 +54,6 @@ export async function getCallerProfile(_args: Args, context: ToolContext): Promi
     products_on_file_spoken: productsSpoken(customer),
     address_short: customer.address_short,
     visit_pincode: customer.pincode,
-    next: `Greet ${customer.first_name} by first name. If the caller has already said what they need, acknowledge it briefly and carry on with that; otherwise ask how you can help today.`,
+    next: `Greet ${customer.first_name} by first name. If the caller has already said what they need, acknowledge it briefly and carry on with that; otherwise ask how you can help today. If a technician visit is needed, do not assume the address on file: ask whether to visit there or somewhere else.`,
   };
 }

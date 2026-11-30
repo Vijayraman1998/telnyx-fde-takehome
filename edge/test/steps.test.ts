@@ -87,6 +87,15 @@ test("get_slots returns confirm_and_book only when slots were offered", () => {
   assert.equal(result.next_step, "confirm_and_book");
   assert.match(result.next, /Offer up to three slots/);
   assert.equal(nextStep(initial, "get_slots", { slots: [] }).next_step, "log_and_close");
+  const unconfirmed = nextStep(initial, "get_slots", {
+    slots: [],
+    booking_result: "place_not_confirmed",
+    next: "Confirm where the technician should visit.",
+  });
+  assert.deepEqual(unconfirmed, {
+    next_step: "confirm_place",
+    next: "Confirm where the technician should visit.",
+  });
   const invalid = nextStep(initial, "get_slots", {
     slots: [],
     booking_result: "error",

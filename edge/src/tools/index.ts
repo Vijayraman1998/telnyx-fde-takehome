@@ -91,10 +91,14 @@ export const TOOLS: ToolDefinition[] = [
   }),
   define({
     name: "get_slots",
-    description: "Use when the caller wants a new product installation and their visit area is serviceable. Offer no more than the three available slots returned.",
+    description: "Use when the caller wants a new product installation, after they have told you where the technician should visit and that area is serviceable. Pass visit_place_confirmed true only if the caller said in this conversation where the visit should be. Offer no more than the three slots returned.",
     inputSchema: {
       type: "object",
-      properties: { pincode: { type: "string", pattern: "^\\d{6}$" } },
+      properties: {
+        pincode: { type: "string", pattern: "^\\d{6}$" },
+        visit_place_confirmed: { type: "boolean" },
+      },
+      required: ["visit_place_confirmed"],
       additionalProperties: false,
     },
     schema: slotsSchema,
