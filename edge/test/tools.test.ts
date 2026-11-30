@@ -303,12 +303,12 @@ test("an active-warranty complaint is created immediately with no read-back argu
 
   assert.equal(created.complaint_result, "created");
   assert.equal(created.warranty_status, "active");
-  assert.equal(created.charge_note_spoken, "there will be no charges, as the product is under warranty");
+  assert.equal(created.charge_note_spoken, "There are no charges, as it is under warranty.");
   assert.equal(created.next_step, "wrap_up");
   assert.ok(created.ticket_id);
   assert.ok(created.ticket_spoken);
   assert.equal("visit_spoken" in created, false);
-  assert.equal(created.next, "Tell the caller the complaint is registered and give the ticket number using its spoken form, then give the charge note as supplied. Then ask if they need anything else.");
+  assert.equal(created.next, "Tell the caller the complaint is registered and give the ticket number using its spoken form. Then say the charge note word for word. Then ask if they need anything else.");
   const ticket = (await actor.tickets(caller)).find((candidate) => candidate.id === created.ticket_id);
   assert.equal(ticket?.purchase_channel, "store");
   assert.equal(ticket?.whatsapp, true);
@@ -330,7 +330,7 @@ test("expired and unknown warranty complaints return their exact 279-rupee charg
     problem: "It is not heating",
   }));
   assert.equal(expired.warranty_status, "expired");
-  assert.equal(expired.charge_note_spoken, "a visit charge of two hundred and seventy-nine rupees applies, and any repair charges will be told by the technician at the visit");
+  assert.equal(expired.charge_note_spoken, "There is a visit charge of two hundred and seventy-nine rupees, and the technician will tell you any repair charges.");
 
   const unknownSetup = fakeEnvironment();
   const caller = "+919800000002";
@@ -349,7 +349,7 @@ test("expired and unknown warranty complaints return their exact 279-rupee charg
     pincode_unknown: null,
   }), caller);
   assert.equal(unknown.warranty_status, "unknown");
-  assert.equal(unknown.charge_note_spoken, "if the product is out of warranty, a visit charge of two hundred and seventy-nine rupees applies and the technician will tell you any repair charges at the visit; if it is in warranty there are no charges");
+  assert.equal(unknown.charge_note_spoken, "If it is under warranty, there are no charges; if not, there is a visit charge of two hundred and seventy-nine rupees, and the technician will tell you any repair charges.");
 });
 
 test("an unknown complaint pincode becomes 111111 and requires a location-confirmation call", async () => {
@@ -780,6 +780,7 @@ test("a duplicate complaint does not block installation and status lists both ti
   assert.equal(duplicate.ticket_id, "VG-482915");
   assert.equal(duplicate.status_spoken, "Technician assigned, but the visit is overdue");
   assert.equal(duplicate.next, "Tell the caller a complaint is already open for this product, give its ticket number and status, then ask if they need anything else.");
+  assert.equal(duplicate.next.includes("charge note"), false);
 
   const installation = await callAction(env, "register_installation", installationArgs({
     product_type: "stabiliser",

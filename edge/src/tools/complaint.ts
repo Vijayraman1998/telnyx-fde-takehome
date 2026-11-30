@@ -106,7 +106,7 @@ export async function createComplaint(args: Args, context: ToolContext): Promise
     address_to_confirm: addressToConfirm ? "true" : "false",
     next: outcome.result === "duplicate"
       ? "Tell the caller a complaint is already open for this product, give its ticket number and status, then ask if they need anything else."
-      : "Tell the caller the complaint is registered and give the ticket number using its spoken form, then give the charge note as supplied" +
+      : "Tell the caller the complaint is registered and give the ticket number using its spoken form. Then say the charge note word for word" +
         (addressToConfirm ? ", then tell them someone from the service team will call to confirm the exact location" : "") +
         ". Then ask if they need anything else.",
   };

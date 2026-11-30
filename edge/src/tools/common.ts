@@ -72,11 +72,11 @@ export function installationDuplicateResult(ticket: Ticket): JsonObject {
 
 export function chargeNoteSpoken(warranty: WarrantyStatus): string {
   const charge = rupeesSpoken(VISIT_CHARGE_RUPEES);
-  if (warranty === "active") return "there will be no charges, as the product is under warranty";
+  if (warranty === "active") return "There are no charges, as it is under warranty.";
   if (warranty === "expired") {
-    return `a visit charge of ${charge} applies, and any repair charges will be told by the technician at the visit`;
+    return `There is a visit charge of ${charge}, and the technician will tell you any repair charges.`;
   }
-  return `if the product is out of warranty, a visit charge of ${charge} applies and the technician will tell you any repair charges at the visit; if it is in warranty there are no charges`;
+  return `If it is under warranty, there are no charges; if not, there is a visit charge of ${charge}, and the technician will tell you any repair charges.`;
 }
 
 export function asObject(value: unknown): JsonObject {
