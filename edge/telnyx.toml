@@ -1,0 +1,14 @@
+name = "vguard-service"
+main = "src/index.ts"
+compatibility_date = "2026-05-01"
+
+[[actors]]
+binding = "COUNTER"
+type = "Counter"
+
+[storage.kv.KV]
+id = "8e5c7c7b-154f-463c-afc0-fa914da7e7ca"
+
+[edge_compute]
+func_id = "5b4caf94-e222-44b8-8b83-bb2b8a1bd152"
+func_name = "vguard-service"

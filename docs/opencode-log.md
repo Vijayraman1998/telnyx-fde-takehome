@@ -7,3 +7,18 @@ Every code change in this repo is written by OpenCode using Telnyx-hosted models
 - Auth: `TELNYX_API_KEY` from local `.env` (gitignored).
 - Enabled models (`~/.config/opencode/telnyx-models.json`): Kimi-K3.1-Pro, Kimi-K3, GLM-5.3, Kimi-K2.6, GLM-5.2, DeepSeek-V4.1-Flash.
 - Blocker: on the Pretrial account level, chat completions return 403 code 10038 ("not permitted at this account level"), so no model run is possible until the account is upgraded. Model comparison (Kimi-K3.1-Pro vs GLM-5.3) pending.
+
+## 30 Nov 2026: account upgraded, model check
+- Same one-sentence TypeScript question to each model via `opencode run`: Kimi-K3.1-Pro 22 s, GLM-5.3 13 s, Kimi-K2.6 16 s;
+  all three answers correct. Default coder: Kimi-K3.1-Pro (strongest on multi-file agentic edits); GLM-5.3 as the fast
+  second model for review prompts.
+
+## 30 Nov 2026: Task 1 platform spike
+- Model: `telnyx/moonshotai/Kimi-K3.1-Pro`. Prompt: `docs/opencode-prompts/task1-spike.md`.
+- Wrote: `edge/telnyx.toml` KV binding, `edge/telnyx-env.d.ts`, `Counter.ping()`, `edge/src/index.ts` router with
+  `/health`, `/spike/actor`, `/spike/kv`, `/spike/dv`, `/mcp` (hand-rolled stateless JSON-RPC, batch support, redacted
+  auth logging).
+- It verified its own work with throwaway Node harnesses (mock env, 12 ordered echo calls, batch + notification-only
+  batch, auth value never logged), then `tsc --noEmit` clean.
+- Outcome: accepted unchanged after review. Note: the run hit my 15-minute wrapper timeout while it was re-reading
+  files after finishing; no work was lost. Next runs get a 25-minute cap.
