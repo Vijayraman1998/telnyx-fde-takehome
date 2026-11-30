@@ -254,3 +254,66 @@ visit window, and the next step. Overdue -> apologise -> N7.
 
 TypeScript implementation details, tool JSON schemas, seed data contents, exact prompt wording within the rules above,
 and test scripts. Claude reviews every change.
+
+## 13. Review round 1 changes (30 Nov 2026) — override sections 4, 6, 9–11 where they differ
+
+Three reviewers (FDE, voice flow, objectives/delivery) and a neutral adjudicator checked the design, plan and prompts.
+Verdict: on track with fixes, no blockers. Prompt wording changes are already applied in `assistant/prompts.md` (v2).
+
+### 13.1 Variable conventions
+- All routing variables are strings. Defaults: `"pending"` for `pincode_serviceable`, `product_route`, `complaint_result`,
+  `booking_result`, `ticket_result`, `human_route`; `"false"` for `is_registered`, `ticket_overdue`; `""` for spoken text.
+  `"pending"` means no tool has answered yet, so no expression edge fires on node entry by accident.
+- Failures route on server-set `*_result == "error"`. MCP tools return errors as normal content
+  (`{"result":"error", ...}`), not `isError`, after one internal retry. `telnyx_last_tool_status_code` is not used
+  (its value before any tool runs and after an MCP error is unknown: spike S2).
+
+### 13.2 Flow changes
+- Safety is detected by `lookup_product` (caller's words + server keywords) and returned in `product_route`
+  (`safety_active` / `safety_expired` / `safety_unknown` / `active` / `expired` / `unknown` / `error`). N4a routes on
+  expression edges only; the safety speak node is pushed three times (N4s/N4s2/N4s3) so each continues to the right next
+  step. N4u (new) covers unknown warranty. `safety_issue` and `charges_accepted` are passed by the server, not the model.
+- N5 is split into N5a (product, purchase date, pincode) and N5b (slots and booking). Serial number is dropped from the
+  voice flow (optional tool field): a deliberate cut.
+- N7 uses `instructions_mode: "replace"` (the deliberate append-vs-replace contrast) and has no duration or human edge.
+  Every N7 outcome ends the call (N11 / N10h -> N13 goodbye -> hang up), which removes the N12 -> N7 -> N11 -> N12 loop.
+- Duration edge is 420 s, only on the working nodes (N2, N3, N4a, N4d, N4e, N5a, N5b, N6).
+- One request per call by default: N12 "another request" -> N7. The N12 reset loop-back to N3 is stretch (spike S6).
+- N10 offers a service executive and goes to N12; N10h (new) covers `request_human` failure. N13 (new) is the goodbye.
+- Status privacy (replaces §10.9): one line for both another number's ticket and "not found": "I can only share updates
+  on tickets registered to the number you're calling from. Please call from that number and I'll help you then."
+- N8 speaks `ticket_intro_spoken` first, so a duplicate says "you already have an open complaint" before the number.
+
+### 13.3 Platform choices
+- Caller identity into MCP (replaces §10.8 primary): `/dv` writes KV `conv-<conversation_id>` -> phone + trace_id
+  (TTL 900 s); MCP reads it via `_meta.telnyx_conversation_id`. Fallback: Conversations API. The encrypted per-call
+  token is stretch.
+- MCP server: hand-rolled stateless JSON-RPC (initialize, tools/list, tools/call) with zod, written by OpenCode; no MCP SDK.
+- KV holds only `pincodes-serviceable`, `cfg-capacity`, `flag-agents-available` and session keys `conv-<id>` /
+  `trace-<caller_hash>`. Cut: `catalog-v1` (catalogue is bundled seed JSON), `ticket-idx`, the `agents_available` DV var.
+- Logs carry `node_derived` (from the tool name, since the node is not in the request), stated honestly in the README.
+- `@telnyx/edge-runtime` pinned to 0.16.1.
+
+### 13.4 Spike checks (run on the day-1 live phone slice)
+| # | Check | Fallback if it fails |
+|---|---|---|
+| S1 | Expression edges fire on node entry, incl. right after a speak node (N1 -> N2 edge 1) | LLM edge worded against `{{is_registered}}`; becomes a bug story |
+| S2 | `telnyx_last_tool_status_code` before any tool and after an MCP error | never use it (default plan) |
+| S3 | `store_fields_as_variables` stores `result:"error"` fields, visible to the next expression; string vs boolean | tool nodes for the error path |
+| S4 | Speak nodes interpolate `{{var}}` | N4c, N4u, N8 become prompt nodes with "Say exactly: …" |
+| S5 | A read tool's `say` is spoken before an expression edge moves on (N6 overdue -> N7) | N7 apology line repeats `{{status_spoken}}` first |
+| S6 | A reset tool / `update_dynamic_variables` clears variables | keep N12 -> N7 |
+| S7 | `assistant.initialization` conversation id equals MCP `_meta.telnyx_conversation_id` | Conversations API lookup cached in KV |
+| S8 | Telnyx MCP client accepts stateless JSON-RPC (no SSE, no session id) | streamable HTTP after the official example's shape |
+| S10 | Transfer tool node reaches a second phone | transfer -> N11; flag demo shows the route change in logs |
+| S11 | Assistant idle/silence hang-up settings exist | documented known gap |
+| S12 | +91 inbound number orderable without a KYC block in the window | demo on a US number, state what +91 needs |
+| S13 | Hinglish STT from an Indian handset | no demo beat; say so |
+
+### 13.5 Cut line
+Must-have (every brief requirement): `/dv` with string vars, trace_id and KV conv keys; MCP on Edge with 7 tools; both
+Actors; the full v2 node graph with the 420 s duration edge, human edge and a live `flag-agents-available` flip;
+structured logs + trace_id + DV p95; `race.ts` + `/admin/reset-demo`; a US number; README, diagram, demo script,
+decisions.md, opencode-log per task.
+Stretch, in order: transfer to a second phone, up to 3 AI Tests, N12 reset loop-back, Ed25519 DV signature, multi-ticket
+status, serial capture, `scripts/trace.ts`, encrypted per-call MCP token, Hinglish demo beat, ServiceDay alarm.

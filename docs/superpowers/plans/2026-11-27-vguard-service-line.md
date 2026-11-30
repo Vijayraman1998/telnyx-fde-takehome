@@ -177,3 +177,41 @@ Answers the design's day-1 checks before real code. Each check = one tiny change
 - [ ] Decision log: Function vs Actor vs KV per piece of state; LLM vs expression edges; append vs replace; tool scoping; hardest bug.
 - [ ] Demo script 8–10 min; walkthrough 7–10 min; Q&A prep.
 - [ ] Public GitHub repo (Vijay approves making it public) → submission email to Hien drafted for Vijay's approval.
+
+---
+
+## Revision after review round 1 (30 Nov 2026) — overrides the task order and details above
+
+Read `docs/design.md` §13 first. Changes:
+
+- **Day 1:** Task 1 spike (trimmed to what the slice needs) + **Task 1b: Thin phone slice** — buy a US number; minimal
+  `/dv` (string vars, first name, trace_id, KV `conv-<conversation_id>`); hand-rolled MCP with `get_ticket_status` on
+  seeded JSON; minimal `scripts/push-assistant.ts` pushing N1 -> N2 -> N3 -> N6 -> N12 -> N13; one real call. Run spike
+  checks S1–S8 and S11 on it; write `docs/spike-results.md`.
+- **Day 2:** Tasks 2, 3, 4, 5, 6, 7 (reset-demo + race.ts), 8 (full v2 graph).
+- **Day 3 a.m.:** Task 9 test calls T0–T16, results in `docs/test-matrix.md`.
+- **Day 3 p.m.:** Task 10 docs, then stretch items in cut-line order.
+- Tech stack: no `@modelcontextprotocol/sdk`; hand-rolled stateless JSON-RPC + zod (OpenCode writes it).
+- Task 5: all DV variables are strings; unknown callers get `is_registered:"false"`, `pincode_serviceable:"pending"`;
+  drop `agents_available`; write KV `conv-<conversation_id>`. Ed25519 check moves to stretch.
+- Task 6: output fields per `assistant/prompts.md` v2 (`product_route`, `safety_issue`, `ticket_intro_spoken`,
+  `ticket_result`, `*_result:"error"`); errors as normal content, not `isError`; one internal retry; one privacy line for
+  "not found" and "other number"; write tools return no `say`; `check_pincode` takes `first_name?` and echoes
+  `customer_first_name`.
+- Task 7: `trace.ts` is stretch (README one-liner instead).
+- Task 8: N7 `replace`; 420 s duration edge on the listed nodes; idle/silence per S11; N4s pushed three times.
+- Task 9: AI Tests are stretch, at most 3.
+- Task 10: README edge-value paragraph with measured numbers, honest `node_derived`, non-affiliation + "mock" labels;
+  decisions.md covers append vs replace, not-a-template statement, prompted filler, serial cut, MCP handler choice,
+  commercial + DPDP talking points; neutral public repo name; pre-publish grep for private names.
+- Every task adds an entry to `docs/opencode-log.md`.
+
+### Test calls once live (T0–T16, in order)
+T0 DV smoke (curl registered/unknown/malformed, then a real call; nested string vars, <1.5 s cold) · T1 thin slice,
+registered caller (greeting by name, no name question) · T2 happy complaint in warranty · T3 duplicate complaint ·
+T4 installation + live race (`race.ts` takes the last slot first) · T5 out of warranty accept / decline · T6 new caller,
+purchase month unknown (N4u) · T7 safety in and out of warranty (plays once) · T8 new caller unserviceable then
+serviceable pincode · T9 status: own, overdue, another number's, nonexistent (same privacy line) · T10 human at N3 and
+"yes" at N10, flag flip live · T11 forced MCP and `request_human` errors · T12 off-topic twice · T13 past 420 s at N5b
+plus a second request at N12 (no loop, no stale routing) · T14 silence after greeting · T15 Hinglish from an Indian
+handset · T16 first-audio latency and DV p95 from an Indian handset.
