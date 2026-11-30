@@ -76,11 +76,18 @@ function emptyState(): StoredState {
   };
 }
 
-function conversationTicket(state: StoredState, conv_id: string | undefined, type: Ticket["type"]): Ticket | null {
+function conversationTicket(
+  state: StoredState,
+  conv_id: string | undefined,
+  type: Ticket["type"],
+  productType: string,
+): Ticket | null {
   if (!conv_id) return null;
   const ticket = [...state.tickets, ...TICKETS].find((candidate) => {
     const link = state.ticket_conversations[candidate.id];
-    if (!link || link.conv_id !== conv_id || candidate.type !== type) return false;
+    if (!link || link.conv_id !== conv_id || candidate.type !== type || candidate.product.type !== productType) {
+      return false;
+    }
     const updatedAt = Date.parse(link.updated_at);
     return Number.isFinite(updatedAt) && Date.now() - updatedAt < SESSION_TTL_MS;
   });
@@ -295,7 +302,7 @@ export class ServiceDesk extends StatefulActor {
     return this._atomic(async () => {
       const state = await this._state();
       const priority = input.problem_has_safety_issue;
-      const existing = conversationTicket(state, input.conv_id, "complaint");
+      const existing = conversationTicket(state, input.conv_id, "complaint", input.product.type);
       if (existing) {
         rememberConversationTicket(state, existing.id, input.conv_id);
         await this.ctx.storage.put("service-desk", state);
@@ -345,7 +352,7 @@ export class ServiceDesk extends StatefulActor {
   async bookInstallation(input: BookInstallationInput): Promise<BookInstallationResult> {
     const existing = await this._atomic(async () => {
       const state = await this._state();
-      const ticket = conversationTicket(state, input.conv_id, "installation");
+      const ticket = conversationTicket(state, input.conv_id, "installation", input.product.type);
       if (!ticket) return null;
       rememberConversationTicket(state, ticket.id, input.conv_id);
       await this.ctx.storage.put("service-desk", state);
@@ -362,7 +369,7 @@ export class ServiceDesk extends StatefulActor {
     if (!taken.ok) {
       return this._atomic(async () => {
         const state = await this._state();
-        const existingConcurrent = conversationTicket(state, input.conv_id, "installation");
+        const existingConcurrent = conversationTicket(state, input.conv_id, "installation", input.product.type);
         if (existingConcurrent) {
           rememberConversationTicket(state, existingConcurrent.id, input.conv_id);
           await this.ctx.storage.put("service-desk", state);

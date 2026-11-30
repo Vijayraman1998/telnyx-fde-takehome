@@ -592,6 +592,7 @@ test("get_slots and book_installation return an open installation duplicate with
     slot_id: offered.slots[0].slot_id,
     product: "Prime 1250 inverter",
     area: "Anna Nagar, Chennai",
+    pincode: "600040",
     caller_confirmed: true,
     summary: "Install the Prime 1250 inverter in the selected slot at Anna Nagar.",
   }, caller);
@@ -611,6 +612,7 @@ test("an installation can be booked with only an open complaint, then status lis
     slot_id: slots.slots[0].slot_id,
     product: "stabiliser",
     area: "Panampilly Nagar, Kochi",
+    pincode: "682017",
     caller_confirmed: true,
     summary: "Install the stabiliser in the selected slot at Panampilly Nagar.",
   }, caller);
@@ -657,7 +659,7 @@ test("a complaint can be created for a product with only an open installation", 
   assert.notEqual(complaint.ticket_id, "VG-731604");
 });
 
-test("action guards and idempotency run before strict schema validation", async () => {
+test("action guards run before schema validation and valid actions repeat idempotently", async () => {
   const { env } = fakeEnvironment();
   const caller = "+919800000002";
 
@@ -701,7 +703,12 @@ test("action guards and idempotency run before strict schema validation", async 
   }, caller);
   assert.equal(created.complaint_result, "created");
 
-  const complaintRepeat = await callAction(env, "create_complaint", {}, caller);
+  const complaintRepeat = await callAction(env, "create_complaint", {
+    ...core,
+    charges_accepted: true,
+    caller_confirmed: true,
+    summary: "The geyser is not heating; send a technician to the supplied area.",
+  }, caller);
   assert.equal(complaintRepeat.complaint_result, "created");
   assert.equal(complaintRepeat.ticket_id, created.ticket_id);
 
@@ -716,16 +723,17 @@ test("action guards and idempotency run before strict schema validation", async 
   assert.equal(missingBookingConfirmation.booking_result, "blocked");
   assert.equal(missingBookingConfirmation.reason, "caller_confirmation_required");
 
-  const booked = await callAction(env, "book_installation", {
+  const bookingArgs = {
     ...bookingCore,
     caller_confirmed: true,
     area: "Koramangala",
     pincode: "560034",
     summary: "Install the geyser in the selected slot at the supplied area.",
-  }, caller);
+  };
+  const booked = await callAction(env, "book_installation", bookingArgs, caller);
   assert.equal(booked.booking_result, "booked");
 
-  const bookingRepeat = await callAction(env, "book_installation", {}, caller);
+  const bookingRepeat = await callAction(env, "book_installation", bookingArgs, caller);
   assert.equal(bookingRepeat.booking_result, "booked");
   assert.equal(bookingRepeat.ticket_id, booked.ticket_id);
 });
@@ -775,6 +783,67 @@ test("concurrent complaint and booking retries return one conversation ticket of
   assert.equal(tickets.filter((ticket) => ticket.type === "complaint").length, 1);
   assert.equal(tickets.filter((ticket) => ticket.type === "installation").length, 1);
   assert.equal((await actor.session("test-conversation")).booking?.ticket_id, bookings[0].ticket_id);
+});
+
+test("one conversation creates complaints per product and retries the matching product", async () => {
+  const { env, actor } = fakeEnvironment();
+  const caller = "+919800000002";
+  const purchaseMonth = new Date().toISOString().slice(0, 7);
+  const create = async (product: string, problem: string) => {
+    await callTool(env, "lookup_product", { product, problem, purchase_month: purchaseMonth }, caller);
+    return callAction(env, "create_complaint", {
+      product,
+      problem,
+      area: "M G Road",
+      pincode: "560001",
+      charges_accepted: true,
+      caller_confirmed: true,
+      summary: `The ${product} has this problem: ${problem}; send a technician to M G Road.`,
+    }, caller);
+  };
+
+  const geyser = await create("geyser", "It is not heating");
+  const fan = await create("fan", "It is humming");
+  const geyserRetry = await create("geyser", "It is not heating");
+
+  assert.notEqual(geyser.ticket_id, fan.ticket_id);
+  assert.equal(geyserRetry.complaint_result, "created");
+  assert.equal(geyserRetry.ticket_id, geyser.ticket_id);
+  const complaints = (await actor.tickets(caller)).filter((ticket) => ticket.type === "complaint");
+  assert.equal(complaints.length, 2);
+  assert.deepEqual(new Set(complaints.map((ticket) => ticket.product.type)), new Set(["water heater", "fan"]));
+});
+
+test("two installation products create two tickets and a same-product retry creates none", async () => {
+  const { env, actor } = fakeEnvironment();
+  const caller = "+919800000002";
+  const book = async (product: string, slotId: string) => callAction(env, "book_installation", {
+    slot_id: slotId,
+    product,
+    area: "M G Road",
+    pincode: "560001",
+    caller_confirmed: true,
+    summary: `Install the ${product} in the selected slot at M G Road.`,
+  }, caller);
+
+  const fanSlots = await callTool(env, "get_slots", { product: "fan", visit_place_confirmed: true }, caller);
+  const checked = await callTool(env, "check_pincode", { pincode: "560001" }, caller);
+  assert.equal(checked.next_step, "offer_slots");
+  const fanSlot = fanSlots.slots[0].slot_id as string;
+  const fan = await book("fan", fanSlot);
+  const fanRetry = await book("fan", fanSlot);
+
+  const geyserSlots = await callTool(env, "get_slots", { product: "geyser", visit_place_confirmed: true }, caller);
+  const geyser = await book("geyser", geyserSlots.slots[0].slot_id);
+
+  assert.equal(fan.booking_result, "booked");
+  assert.equal(fanRetry.booking_result, "booked");
+  assert.equal(fanRetry.ticket_id, fan.ticket_id);
+  assert.equal(geyser.booking_result, "booked");
+  assert.notEqual(geyser.ticket_id, fan.ticket_id);
+  const installations = (await actor.tickets(caller)).filter((ticket) => ticket.type === "installation");
+  assert.equal(installations.length, 2);
+  assert.deepEqual(new Set(installations.map((ticket) => ticket.product.type)), new Set(["fan", "water heater"]));
 });
 
 test("action retries recover their tickets after an interrupted progress write", async () => {
@@ -985,12 +1054,12 @@ test("book_installation blocks a new pincode that was not checked in this conver
   assert.equal((await actor.tickets(caller)).filter((ticket) => ticket.type === "installation").length, 0);
 });
 
-test("book_installation uses the caller's pincode on file when none is supplied", async () => {
+test("book_installation without a pincode is a validation error", async () => {
   const { env, actor } = fakeEnvironment();
   const caller = "+919800000001";
   const slots = await callTool(env, "get_slots", { product: "Insight-G ceiling fan", visit_place_confirmed: true }, caller);
 
-  const booked = await callAction(env, "book_installation", {
+  const invalid = await callAction(env, "book_installation", {
     slot_id: slots.slots[0].slot_id,
     product: "Insight-G ceiling fan",
     area: "near Forum Mall, Koramangala",
@@ -998,10 +1067,9 @@ test("book_installation uses the caller's pincode on file when none is supplied"
     summary: "Install the fan in the selected slot near Forum Mall, Koramangala.",
   }, caller);
 
-  assert.equal(booked.booking_result, "booked");
-  const ticket = (await actor.tickets(caller)).find((candidate) => candidate.id === booked.ticket_id);
-  assert.equal(ticket?.area, "near Forum Mall, Koramangala");
-  assert.equal(ticket?.pincode, "560034");
+  assert.equal(invalid.booking_result, "error");
+  assert.match(invalid.next, /retry book_installation/);
+  assert.equal((await actor.tickets(caller)).filter((ticket) => ticket.type === "installation").length, 0);
 });
 
 test("request_human has no guard, uses the none conversation with a warning, and is captured", async () => {

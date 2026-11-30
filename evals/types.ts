@@ -17,7 +17,7 @@ export interface ScenarioExpectation {
 
 export interface Scenario {
   id: string;
-  intent: "complaint" | "installation" | "status";
+  intent: string;
   caller_phone: string;
   persona: string;
   goal: string;

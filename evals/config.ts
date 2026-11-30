@@ -1,5 +1,6 @@
 export const TELNYX_API_BASE = "https://api.telnyx.com";
 export const DEBUG_URL = "https://vguard-service-5b4caf94-e.telnyxcompute.com/spike/debug";
+export const RESET_URL = "https://vguard-service-5b4caf94-e.telnyxcompute.com/admin/reset";
 
 export const CALLER_MODEL = "zai-org/GLM-5.3";
 export const CALLER_TEMPERATURE = 0.7;

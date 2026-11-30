@@ -4,6 +4,7 @@ import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
   REQUEST_TIMEOUT_MS,
+  RESET_URL,
   TELNYX_API_BASE,
 } from "./config.js";
 import type {
@@ -21,6 +22,7 @@ export interface LoggedRequestOptions {
   calls: ApiCall[];
   timeoutMs?: number;
   authenticate?: boolean;
+  headers?: Record<string, string>;
 }
 
 export function asRecord(value: unknown): Record<string, unknown> | null {
@@ -78,7 +80,7 @@ export async function loggedRequest(options: LoggedRequestOptions): Promise<unkn
   let failure: string | undefined;
 
   try {
-    const headers: Record<string, string> = { accept: "application/json" };
+    const headers: Record<string, string> = { accept: "application/json", ...options.headers };
     if (options.body !== undefined) {
       headers["content-type"] = "application/json";
     }
@@ -132,6 +134,20 @@ export async function loggedRequest(options: LoggedRequestOptions): Promise<unkn
     throw new Error(`${options.method} ${options.url}: ${failure}`);
   }
   return responseBody;
+}
+
+export async function resetDemoData(calls: ApiCall[]): Promise<void> {
+  try {
+    await loggedRequest({
+      method: "POST",
+      url: RESET_URL,
+      headers: { "x-admin-token": process.env.VGUARD_ADMIN_TOKEN ?? "demo-reset" },
+      calls,
+      authenticate: false,
+    });
+  } catch (error) {
+    throw new Error(`Demo data reset failed: ${errorMessage(error)}`);
+  }
 }
 
 export function dataRecord(body: unknown): Record<string, unknown> {

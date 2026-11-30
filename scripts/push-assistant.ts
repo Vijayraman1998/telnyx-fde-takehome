@@ -12,7 +12,6 @@ const ASSISTANT_PATH = "assistant/assistant.json";
 const MCP_PATH = "assistant/mcp-server.json";
 const DEPLOYED_PATH = "assistant/deployed.json";
 const TOOLS_PATH = "assistant/tools.json";
-const DRY_RUN_ASSISTANT_ID = "__ASSISTANT_ID__";
 const DRY_RUN_MCP_ID = "__MCP_SERVER_ID__";
 
 const ACTION_TOOL_NAMES = ["create_complaint", "book_installation", "request_human"] as const;
@@ -48,11 +47,14 @@ const ACTION_TOOL_SPECS: Record<ActionToolName, ActionToolSpec> = {
       product: { type: "string" },
       model: { type: "string" },
       area: { type: "string", description: "the visit address or landmark the caller confirmed" },
-      pincode: { type: "string", description: "the confirmed six-digit visit pincode" },
+      pincode: {
+        type: "string",
+        description: "the six-digit pincode of the visit address; the caller's pincode on file if they chose that address",
+      },
       caller_confirmed: { type: "boolean" },
       summary: { type: "string" },
     },
-    required: ["slot_id", "product", "area", "caller_confirmed", "summary"],
+    required: ["slot_id", "product", "area", "pincode", "caller_confirmed", "summary"],
     resultVariable: "booking_result",
   },
   request_human: {
@@ -68,6 +70,7 @@ const ACTION_TOOL_SPECS: Record<ActionToolName, ActionToolSpec> = {
 const STORE_FIELD_MAPPINGS = [
   { tool_name: "check_pincode", fields: ["pincode_serviceable", "customer_first_name"] },
   { tool_name: "lookup_product", fields: ["product_route", "safety_issue"] },
+  { tool_name: "get_slots", fields: ["booking_result"] },
   { tool_name: "get_ticket_status", fields: ["ticket_result", "ticket_overdue"] },
 ] as const;
 
@@ -689,12 +692,6 @@ async function main(): Promise<void> {
   if (dryRun) {
     await writeJson(MCP_PATH, buildMcpBody());
     await writeJson(ASSISTANT_PATH, buildAssistantBody(validatedFlow, DRY_RUN_MCP_ID));
-    await writeJson(DEPLOYED_PATH, {
-      assistant_id: DRY_RUN_ASSISTANT_ID,
-      mcp_server_id: DRY_RUN_MCP_ID,
-      tool_ids: placeholderToolIds,
-      pushed_at: new Date().toISOString(),
-    });
     printSummary("dry-run", validatedFlow);
     return;
   }

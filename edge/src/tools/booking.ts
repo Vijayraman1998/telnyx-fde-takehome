@@ -20,7 +20,7 @@ export const bookingSchema = z.object({
   product: z.string().min(1),
   model: z.string().min(1).optional(),
   area: z.string().min(1),
-  pincode: z.string().regex(/^\d{6}$/).optional(),
+  pincode: z.string().regex(/^\d{6}$/),
   caller_confirmed: z.boolean(),
   summary: z.string(),
 }).strict();
@@ -56,7 +56,7 @@ export async function bookInstallation(args: Args, context: ToolContext): Promis
     conv_id: context.meta.conv,
     product,
     area: args.area,
-    pincode: args.pincode ?? customer?.pincode ?? "",
+    pincode: args.pincode,
   }));
 
   if (outcome.duplicate && outcome.ticket) {

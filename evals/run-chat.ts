@@ -25,6 +25,7 @@ import {
   loggedRequest,
   prepareDirectory,
   readJson,
+  resetDemoData,
   saveRunLog,
   sleep,
   telnyxCompletions,
@@ -185,6 +186,7 @@ async function runScenario(
   };
 
   try {
+    await resetDemoData(run.api_calls);
     const created = await loggedRequest({
       method: "POST",
       url: `${TELNYX_API_BASE}/v2/ai/conversations`,

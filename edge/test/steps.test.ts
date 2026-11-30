@@ -18,6 +18,7 @@ function progressWithProduct(
     ...emptyProgress(NOW),
     caller: "known",
     first_name: "Priya",
+    current_request: "complaint",
     product: {
       product_spoken: "Pebble Shine fifteen litre water heater",
       route: (safety ? `safety_${warranty}` : warranty) as ProductRoute,
@@ -47,6 +48,13 @@ test("nextStep handles all pincode branches and preserves complaint progress", (
     next: "The area is covered.",
   });
   assert.equal(nextStep(progressWithProduct(), "check_pincode", serviceable).next_step, "confirm_and_register");
+  assert.deepEqual(nextStep({
+    ...progressWithProduct(),
+    current_request: "installation",
+  }, "check_pincode", serviceable), {
+    next_step: "offer_slots",
+    next: "Tell the caller the area is covered, then call get_slots with visit_place_confirmed true and the product.",
+  });
   assert.equal(nextStep(initial, "check_pincode", { pincode_serviceable: "false" }).next_step, "ask_need");
   assert.equal(nextStep(initial, "check_pincode", { pincode_serviceable: "error" }).next_step, "identify_caller");
   assert.equal(nextStep(progressWithProduct(), "check_pincode", { pincode_serviceable: "error" }).next_step, "confirm_and_register");
@@ -220,7 +228,8 @@ test("request_human and system errors use their logging and wrap-up branches", (
 test("nextStep fallback covers unknown tools at each broad progress stage", () => {
   assert.equal(nextStep(emptyProgress(NOW), "unknown", { result: "error" }).next_step, "identify_caller");
   assert.equal(nextStep({ ...emptyProgress(NOW), caller: "known" }, "unknown", {}).next_step, "ask_need");
-  assert.equal(nextStep({ ...emptyProgress(NOW), slots_offered: ["slot-1"] }, "unknown", {}).next_step, "confirm_and_book");
+  assert.equal(nextStep({ ...emptyProgress(NOW), current_request: "installation", slots_offered: ["slot-1"] }, "unknown", {}).next_step, "confirm_and_book");
+  assert.equal(nextStep({ ...progressWithProduct(), current_request: "none" }, "unknown", {}).next_step, "ask_need");
   assert.equal(nextStep(progressWithProduct(), "unknown", {}).next_step, "confirm_and_register");
   assert.equal(nextStep(progressWithProduct("expired"), "unknown", {}).next_step, "explain_charges");
   assert.equal(nextStep(progressWithProduct("active", true), "unknown", {}).next_step, "safety_warning");
@@ -261,13 +270,17 @@ test("applyToolResult updates all typed progress fields without mutating the pri
     warranty: "expired",
     visit_charge_spoken: "four hundred and fifty rupees",
   });
+  assert.equal(progress.current_request, "complaint");
 
   progress = applyToolResult(progress, "get_slots", { slots: [{ slot_id: "slot-1" }, { slot_id: "slot-2" }] });
   assert.deepEqual(progress.slots_offered, ["slot-1", "slot-2"]);
+  assert.equal(progress.current_request, "installation");
 
   const ticket = { ticket_id: "VG-123456", ticket_spoken: "spoken ticket", visit_spoken: "spoken visit" };
   progress = applyToolResult(progress, "create_complaint", { complaint_result: "created", ...ticket });
+  assert.equal(progress.current_request, "none");
   progress = applyToolResult(progress, "book_installation", { booking_result: "booked", ...ticket });
+  assert.equal(progress.current_request, "none");
   progress = applyToolResult(
     progress,
     "request_human",
@@ -279,4 +292,21 @@ test("applyToolResult updates all typed progress fields without mutating the pri
   assert.equal(progress.human_route, "logged");
   assert.equal(progress.logged_reason, "The caller needs help in another language");
   assert.equal(progress.updated_at, NOW);
+});
+
+test("current_request tracks every lookup and slot attempt and drives fallback routing", () => {
+  const initial = emptyProgress(NOW);
+  for (const result of [{ product_route: "error" }, { product_route: "active" }]) {
+    assert.equal(applyToolResult(initial, "lookup_product", result).current_request, "complaint");
+  }
+  for (const result of [
+    { booking_result: "error", slots: [] },
+    { booking_result: "place_not_confirmed", slots: [] },
+    { booking_result: "duplicate", slots: [] },
+  ]) {
+    assert.equal(applyToolResult(initial, "get_slots", result).current_request, "installation");
+  }
+
+  assert.equal(nextStep({ ...initial, current_request: "installation" }, "unknown", {}).next_step, "offer_slots");
+  assert.equal(nextStep({ ...initial, current_request: "complaint" }, "unknown", {}).next_step, "identify_product");
 });

@@ -44,6 +44,7 @@ export interface Progress {
   checked_pincode: string;
   area_spoken: string;
   product: ProductProgress | null;
+  current_request: "none" | "complaint" | "installation";
   slots_offered: string[];
   complaint: TicketProgress | null;
   booking: TicketProgress | null;
@@ -74,6 +75,7 @@ export function emptyProgress(updated_at = new Date().toISOString()): Progress {
     checked_pincode: "",
     area_spoken: "",
     product: null,
+    current_request: "none",
     slots_offered: [],
     complaint: null,
     booking: null,
@@ -127,6 +129,7 @@ export function applyToolResult(progress: Progress, toolName: string, result: Js
       break;
 
     case "lookup_product": {
+      next.current_request = "complaint";
       const route = text(result.product_route) as ProductRoute;
       if (PRODUCT_ROUTES.has(route)) {
         next.product = {
@@ -141,6 +144,7 @@ export function applyToolResult(progress: Progress, toolName: string, result: Js
     }
 
     case "get_slots":
+      next.current_request = "installation";
       if (Array.isArray(result.slots) && result.booking_result !== "error") {
         next.slots_offered = result.slots.flatMap((slot) => {
           const slotId = typeof slot === "object" && slot !== null && !Array.isArray(slot)
@@ -154,12 +158,14 @@ export function applyToolResult(progress: Progress, toolName: string, result: Js
     case "create_complaint":
       if (result.complaint_result === "created" || result.complaint_result === "duplicate") {
         next.complaint = ticketProgress(result) ?? next.complaint;
+        next.current_request = "none";
       }
       break;
 
     case "book_installation":
       if (result.booking_result === "booked") {
         next.booking = ticketProgress(result) ?? next.booking;
+        next.current_request = "none";
       }
       break;
 
@@ -190,12 +196,15 @@ function systemFailure(result: JsonObject): boolean {
 }
 
 function fallbackStep(progress: Progress): NextStep {
-  if (progress.complaint || progress.booking || progress.human_route) return "wrap_up";
-  if (progress.slots_offered.length > 0) return "confirm_and_book";
-  if (progress.product) {
+  if (progress.current_request === "installation") {
+    return progress.slots_offered.length > 0 ? "confirm_and_book" : "offer_slots";
+  }
+  if (progress.current_request === "complaint") {
+    if (!progress.product) return "identify_product";
     if (progress.product.safety) return "safety_warning";
     return progress.product.warranty === "active" ? "confirm_and_register" : "explain_charges";
   }
+  if (progress.complaint || progress.booking || progress.human_route) return "wrap_up";
   if (progress.pincode_ok || progress.caller !== "unknown") return "ask_need";
   return "identify_caller";
 }
@@ -225,16 +234,22 @@ export function nextStep(progress: Progress, toolName: string, result: JsonObjec
           "Explain that the pincode is not covered and a visit cannot be booked, then ask if the caller needs anything else.",
         ));
       }
-      if (result.pincode_serviceable === "true" && progress.product) {
+      if (result.pincode_serviceable === "true" && progress.current_request === "complaint") {
         return guidance(
           "confirm_and_register",
           "Confirm where the technician should visit, sum up the product, problem and area, and wait for a clear yes.",
         );
       }
+      if (result.pincode_serviceable === "true" && progress.current_request === "installation") {
+        return guidance(
+          "offer_slots",
+          "Tell the caller the area is covered, then call get_slots with visit_place_confirmed true and the product.",
+        );
+      }
       if (result.pincode_serviceable === "true") {
         return guidance("ask_need", suppliedInstruction(result, "Tell the caller the area is covered and ask how you can help."));
       }
-      return guidance(progress.product ? "confirm_and_register" : "identify_caller", suppliedInstruction(
+      return guidance(fallbackStep(progress), suppliedInstruction(
         result,
         "Collect a valid six-digit pincode and retry the check.",
       ));

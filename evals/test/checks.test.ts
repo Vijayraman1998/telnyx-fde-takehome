@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { deterministicChecks, toolResultsForJudge } from "../correctness-checks.js";
-import { renderRunMarkdown } from "../lib.js";
-import type { ConversationMessage, RunLog } from "../types.js";
+import { RESET_URL } from "../config.js";
+import { renderRunMarkdown, resetDemoData } from "../lib.js";
+import type { ApiCall, ConversationMessage, RunLog } from "../types.js";
 
 const complaintResultMessage: ConversationMessage = {
   name: "",
@@ -244,4 +245,62 @@ test("scenario Markdown pretty-prints tool results and capture request/response 
   assert.match(markdown, /Request body:\n\n~~~json\n\{\n  "method": "tools\/call"/);
   assert.match(markdown, /- Response status: 200/);
   assert.match(markdown, /Response body:\n\n~~~json\n\{\n  "jsonrpc": "2\.0"/);
+});
+
+test("the eval reset is called once per scenario with the configured admin token", async () => {
+  const originalFetch = globalThis.fetch;
+  const originalToken = process.env.VGUARD_ADMIN_TOKEN;
+  const requests: Array<{ url: string; method?: string; token: string | null }> = [];
+  globalThis.fetch = async (input, init) => {
+    const headers = new Headers(init?.headers);
+    requests.push({
+      url: typeof input === "string" ? input : input instanceof URL ? input.href : input.url,
+      method: init?.method,
+      token: headers.get("x-admin-token"),
+    });
+    return new Response(JSON.stringify({ ok: true }), {
+      status: 200,
+      headers: { "content-type": "application/json" },
+    });
+  };
+
+  try {
+    for (const [index, scenarioId] of ["first-scenario", "second-scenario"].entries()) {
+      if (index === 0) delete process.env.VGUARD_ADMIN_TOKEN;
+      else process.env.VGUARD_ADMIN_TOKEN = "test-reset-token";
+      const apiCalls: ApiCall[] = [];
+      await resetDemoData(apiCalls);
+      assert.equal(requests.length, index + 1, scenarioId);
+      assert.equal(apiCalls.length, 1, scenarioId);
+      assert.equal(apiCalls[0].method, "POST");
+      assert.equal(apiCalls[0].url, RESET_URL);
+      assert.equal(apiCalls[0].status, 200);
+      assert.equal(apiCalls[0].error, undefined);
+    }
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (originalToken === undefined) delete process.env.VGUARD_ADMIN_TOKEN;
+    else process.env.VGUARD_ADMIN_TOKEN = originalToken;
+  }
+
+  assert.equal(requests.length, 2);
+  assert.deepEqual(requests.map((request) => request.url), [RESET_URL, RESET_URL]);
+  assert.deepEqual(requests.map((request) => request.method), ["POST", "POST"]);
+  assert.deepEqual(requests.map((request) => request.token), ["demo-reset", "test-reset-token"]);
+});
+
+test("a failed eval reset rejects with a clear scenario setup error", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response("reset unavailable", {
+    status: 503,
+    statusText: "Service Unavailable",
+  });
+  try {
+    await assert.rejects(
+      () => resetDemoData([]),
+      /Demo data reset failed: POST .*\/admin\/reset: HTTP 503 Service Unavailable: reset unavailable/,
+    );
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });
