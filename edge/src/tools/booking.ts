@@ -8,10 +8,12 @@ import {
   findCatalogProduct,
   findCustomerProduct,
   installationDuplicateResult,
+  missingDetailsResult,
   productNameSpoken,
   retryState,
   SYSTEM_ERROR_NEXT,
   type JsonObject,
+  type ValidationIssue,
 } from "./common";
 import type { ToolContext } from "./types";
 
@@ -54,8 +56,10 @@ function errorResult(next: string): JsonObject {
   };
 }
 
-export const installationValidationError = (): JsonObject =>
-  errorResult("For an online purchase, collect only the catalog product type, product and purchase place, then retry register_installation. For a store or canteen purchase, also collect the purchase date, WhatsApp answer, visit address and either the six-digit pincode or pincode_unknown true.");
+export const installationValidationError = (_args: unknown, issues: readonly ValidationIssue[] = []): JsonObject => ({
+  ...errorResult(""),
+  ...missingDetailsResult("installation_result", "register_installation", issues),
+});
 export const installationSystemError = (): JsonObject => errorResult(SYSTEM_ERROR_NEXT);
 
 export async function registerInstallation(args: Args, context: ToolContext): Promise<JsonObject> {

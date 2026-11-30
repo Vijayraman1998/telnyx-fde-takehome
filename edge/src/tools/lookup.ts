@@ -7,10 +7,12 @@ import {
   findCatalogProduct,
   findCustomerProduct,
   hasSafetyIssue,
+  missingDetailsResult,
   productNameSpoken,
   SYSTEM_ERROR_NEXT,
   warrantyStatus,
   type JsonObject,
+  type ValidationIssue,
   type WarrantyStatus,
 } from "./common";
 import type { ToolContext } from "./types";
@@ -39,8 +41,10 @@ function errorResult(args: unknown, next: string): JsonObject {
   };
 }
 
-export const lookupProductValidationError = (args: unknown): JsonObject =>
-  errorResult(args, "Collect the catalog product type, the product and the caller's description of the problem, with a valid purchase month in YYYY-MM form only if the caller said it, then retry lookup_product.");
+export const lookupProductValidationError = (args: unknown, issues: readonly ValidationIssue[] = []): JsonObject => ({
+  ...errorResult(args, ""),
+  ...missingDetailsResult("product_route", "lookup_product", issues),
+});
 export const lookupProductSystemError = (args: unknown): JsonObject => errorResult(args, SYSTEM_ERROR_NEXT);
 
 export async function lookupProduct(args: Args, context: ToolContext): Promise<JsonObject> {

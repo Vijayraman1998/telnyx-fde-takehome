@@ -1,6 +1,6 @@
 import type { ZodType } from "zod";
 import type { Progress } from "../steps";
-import type { JsonObject } from "./common";
+import type { JsonObject, ValidationIssue } from "./common";
 
 export type LogCallReasonType = "agent_request" | "other_language" | "not_understood" | "overdue_ticket" | "other";
 
@@ -23,6 +23,6 @@ export interface ToolDefinition {
   schema: ZodType;
   resultField: string;
   run: (args: unknown, context: ToolContext) => Promise<JsonObject>;
-  validationError: (args: unknown) => JsonObject;
+  validationError: (args: unknown, issues?: readonly ValidationIssue[]) => JsonObject;
   systemError: (args: unknown) => JsonObject;
 }

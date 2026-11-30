@@ -220,6 +220,29 @@ function systemFailure(result: JsonObject): boolean {
   return /service system is unavailable/i.test(text(result.next));
 }
 
+function missingDetailsStep(progress: Progress, toolName: string, result: JsonObject): NextStep {
+  const fields = Array.isArray(result.missing) ? result.missing : [];
+  const first = fields.find((field): field is string => typeof field === "string");
+  if (first === "purchase_channel") return "ask_purchase_place";
+  if (first === "whatsapp") return "ask_whatsapp";
+  if (first === "purchase_date") return "installation_details";
+  if (first === "first_name") return "identify_caller";
+  if (first === "product_type" || first === "product" || first === "problem") {
+    return toolName === "register_installation" ? "installation_details" : "identify_product";
+  }
+  if (first === "area" || first === "pincode" || first === "pincode_unknown") {
+    if (toolName === "register_installation" || progress.current_request === "installation") {
+      return "installation_details";
+    }
+    if (toolName === "create_complaint" || toolName === "lookup_product" || progress.current_request === "complaint") {
+      return "identify_product";
+    }
+    return "identify_caller";
+  }
+  if (toolName === "lookup_product") return "identify_product";
+  return fallbackStep(progress);
+}
+
 function fallbackStep(progress: Progress): NextStep {
   if (progress.current_request === "installation") {
     if (!progress.purchase_channel) return "ask_purchase_place";
@@ -256,6 +279,12 @@ export function nextStep(progress: Progress, toolName: string, result: JsonObjec
       ));
 
     case "check_pincode":
+      if (result.pincode_serviceable === "missing_details") {
+        return guidance(missingDetailsStep(progress, toolName, result), suppliedInstruction(
+          result,
+          "Collect the missing pincode details and retry the check.",
+        ));
+      }
       if (result.pincode_serviceable === "false") {
         return guidance("ask_need", suppliedInstruction(
           result,
@@ -280,6 +309,12 @@ export function nextStep(progress: Progress, toolName: string, result: JsonObjec
       ));
 
     case "lookup_product":
+      if (result.product_route === "missing_details") {
+        return guidance(missingDetailsStep(progress, toolName, result), suppliedInstruction(
+          result,
+          "Collect the missing product details and retry the product lookup.",
+        ));
+      }
       if (PRODUCT_ROUTES.has(text(result.product_route) as ProductRoute)) {
         return guidance("ask_purchase_place", suppliedInstruction(
           result,
@@ -292,6 +327,12 @@ export function nextStep(progress: Progress, toolName: string, result: JsonObjec
       ));
 
     case "create_complaint":
+      if (result.complaint_result === "missing_details") {
+        return guidance(missingDetailsStep(progress, toolName, result), suppliedInstruction(
+          result,
+          "Collect the missing complaint details before retrying registration.",
+        ));
+      }
       if (result.complaint_result === "blocked" && result.reason === "product_lookup_required") {
         return guidance("identify_product", "Look up this product and its problem before registering the complaint.");
       }
@@ -307,6 +348,12 @@ export function nextStep(progress: Progress, toolName: string, result: JsonObjec
       ));
 
     case "register_installation":
+      if (result.installation_result === "missing_details") {
+        return guidance(missingDetailsStep(progress, toolName, result), suppliedInstruction(
+          result,
+          "Collect the missing installation details before retrying registration.",
+        ));
+      }
       if (result.installation_result === "online_order") {
         return guidance("online_order_close", suppliedInstruction(
           result,

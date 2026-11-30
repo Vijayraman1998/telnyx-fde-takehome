@@ -191,6 +191,56 @@ test("product_type enums reject products outside the catalog and offline install
   }
 });
 
+test("validation failures return field-specific missing_details instead of system errors", async () => {
+  const { env, actor } = fakeEnvironment();
+  const caller = "+919800000002";
+  const installation = await callAction(env, "register_installation", installationArgs({
+    whatsapp: undefined,
+    pincode: undefined,
+  }), caller);
+  assert.equal(installation.installation_result, "missing_details");
+  assert.deepEqual(installation.missing, ["whatsapp", "pincode"]);
+  assert.match(installation.next, /WhatsApp/);
+  assert.match(installation.next, /pincode/);
+  assert.doesNotMatch(installation.next, /unavailable/);
+  assert.equal(installation.next_step, "ask_whatsapp");
+
+  await lookup(env, {
+    product_type: "fan",
+    product: "ceiling fan",
+    problem: "It is humming",
+  }, caller);
+  const complaint = await callAction(env, "create_complaint", complaintArgs({
+    product: "ceiling fan",
+    problem: "It is humming",
+    area: "M G Road",
+    whatsapp: undefined,
+    pincode: undefined,
+  }), caller);
+  assert.equal(complaint.complaint_result, "missing_details");
+  assert.deepEqual(complaint.missing, ["whatsapp", "pincode"]);
+  assert.match(complaint.next, /WhatsApp/);
+  assert.match(complaint.next, /pincode/);
+  assert.doesNotMatch(complaint.next, /unavailable/);
+  assert.equal(complaint.next_step, "ask_whatsapp");
+  assert.deepEqual(await actor.tickets(caller), []);
+
+  const product = await lookup(env, {
+    product_type: "fan",
+    product: "ceiling fan",
+  }, caller);
+  assert.equal(product.product_route, "missing_details");
+  assert.deepEqual(product.missing, ["problem"]);
+  assert.match(product.next, /the issue/);
+  assert.equal(product.next_step, "identify_product");
+
+  const pincode = await callTool(env, "check_pincode", {}, caller);
+  assert.equal(pincode.pincode_serviceable, "missing_details");
+  assert.deepEqual(pincode.missing, ["pincode"]);
+  assert.match(pincode.next, /pincode_unknown true/);
+  assert.doesNotMatch(pincode.next, /unavailable/);
+});
+
 test("known and new callers receive the v4 profile guidance", async () => {
   const { env } = fakeEnvironment();
   const known = await callTool(env, "get_caller_profile");
@@ -657,6 +707,17 @@ test("different installation products create separate tickets and same-conversat
   assert.deepEqual(new Set(installations.map((ticket) => ticket.product.type)), new Set(["fan", "inverter"]));
 });
 
+test("a real installation system failure still returns error", async () => {
+  const { env, actor } = fakeEnvironment();
+  const caller = "+919800000002";
+  await callTool(env, "check_pincode", { pincode: "560001" }, caller);
+  actor.registerInstallation = async () => { throw new Error("storage unavailable"); };
+  const result = await callAction(env, "register_installation", installationArgs(), caller);
+  assert.equal(result.installation_result, "error");
+  assert.match(result.next, /service system is unavailable/);
+  assert.equal(result.next_step, "log_and_close");
+});
+
 test("null and empty optional MCP arguments are treated as missing", async () => {
   const { env } = fakeEnvironment();
   const result = await lookup(env, {
@@ -709,8 +770,10 @@ test("log_call requires and validates a reason type", async () => {
   const { env, actor } = fakeEnvironment();
   for (const args of [{ reason: "Caller needs help" }, { reason_type: "system_trouble", reason: "System failed" }]) {
     const result = await callAction(env, "log_call", args, "+919800000002");
-    assert.equal(result.call_logged, "error");
+    assert.equal(result.call_logged, "missing_details");
+    assert.ok(result.missing.includes("reason_type"));
     assert.match(result.next, /reason type/);
+    assert.doesNotMatch(result.next, /unavailable/);
   }
   assert.deepEqual(await actor.callLogs(), []);
 });

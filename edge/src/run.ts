@@ -141,7 +141,7 @@ export async function executeTool(
     } else {
       const parsed = definition.schema.safeParse(args);
       if (!parsed.success) {
-        payload = definition.validationError(args);
+        payload = definition.validationError(args, parsed.error.issues);
       } else {
         try {
           payload = await definition.run(parsed.data, { env, meta, progress });

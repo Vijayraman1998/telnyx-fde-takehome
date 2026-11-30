@@ -98,6 +98,45 @@ test("installation results cover online close, registration, duplicate and pinco
   }, "register_installation", { installation_result: "error" }).next_step, "register_installation");
 });
 
+test("missing_details routes to the first missing field and never to system close", () => {
+  const initial = emptyProgress(NOW);
+  const installation = {
+    ...initial,
+    current_request: "installation",
+    purchase_channel: "store",
+  } satisfies Progress;
+  const cases = [
+    { missing: ["whatsapp", "pincode"], next_step: "ask_whatsapp" },
+    { missing: ["purchase_channel", "whatsapp"], next_step: "ask_purchase_place" },
+    { missing: ["purchase_date"], next_step: "installation_details" },
+    { missing: ["area"], next_step: "installation_details" },
+    { missing: ["pincode"], next_step: "installation_details" },
+    { missing: ["product"], next_step: "installation_details" },
+  ] as const;
+  for (const item of cases) {
+    const step = nextStep(installation, "register_installation", {
+      installation_result: "missing_details",
+      missing: item.missing,
+      next: "Some details are missing. Ask only for those.",
+    });
+    assert.equal(step.next_step, item.next_step);
+    assert.notEqual(step.next_step, "log_and_close");
+  }
+
+  assert.equal(nextStep(progressWithProduct(), "create_complaint", {
+    complaint_result: "missing_details",
+    missing: ["pincode"],
+  }).next_step, "identify_product");
+  assert.equal(nextStep(initial, "lookup_product", {
+    product_route: "missing_details",
+    missing: ["problem"],
+  }).next_step, "identify_product");
+  assert.equal(nextStep(initial, "check_pincode", {
+    pincode_serviceable: "missing_details",
+    missing: ["pincode"],
+  }).next_step, "identify_caller");
+});
+
 test("ticket and call-log outcomes retain their close and wrap-up routing", () => {
   const initial = emptyProgress(NOW);
   assert.equal(nextStep(initial, "get_ticket_status", { ticket_result: "found" }).next_step, "give_status");

@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { PINCODES } from "../seed";
 import { pincodeSpoken } from "../spoken";
-import { asObject, SYSTEM_ERROR_NEXT, type JsonObject } from "./common";
+import { asObject, missingDetailsResult, SYSTEM_ERROR_NEXT, type JsonObject, type ValidationIssue } from "./common";
 import type { ToolContext } from "./types";
 
 export const pincodeSchema = z.object({
@@ -21,8 +21,10 @@ function errorResult(args: unknown, next: string): JsonObject {
   };
 }
 
-export const pincodeValidationError = (args: unknown): JsonObject =>
-  errorResult(args, "Collect the caller's complete six-digit pincode, and their first name if it is not already known, then retry check_pincode.");
+export const pincodeValidationError = (args: unknown, issues: readonly ValidationIssue[] = []): JsonObject => ({
+  ...errorResult(args, ""),
+  ...missingDetailsResult("pincode_serviceable", "check_pincode", issues),
+});
 export const pincodeSystemError = (args: unknown): JsonObject => errorResult(args, SYSTEM_ERROR_NEXT);
 
 export async function checkPincode(args: Args, _context: ToolContext): Promise<JsonObject> {

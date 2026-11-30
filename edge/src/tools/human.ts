@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { desk, retryState, SYSTEM_ERROR_NEXT, type JsonObject } from "./common";
+import { desk, missingDetailsResult, retryState, SYSTEM_ERROR_NEXT, type JsonObject, type ValidationIssue } from "./common";
 import type { LogCallReasonType, ToolContext } from "./types";
 
 export const LOG_CALL_REASON_TYPES = ["agent_request", "other_language", "not_understood", "overdue_ticket", "other"] as const;
@@ -18,10 +18,8 @@ const NEXT_BY_REASON: Record<LogCallReasonType, string> = {
   other: "Apologise briefly, tell the caller the call is logged and someone from the service team will get back to them soon, then close the call.",
 };
 
-export const logCallValidationError = (): JsonObject => ({
-  call_logged: "error",
-  next: "Collect the reason type and a short reason for logging the call, then retry log_call.",
-});
+export const logCallValidationError = (_args: unknown, issues: readonly ValidationIssue[] = []): JsonObject =>
+  missingDetailsResult("call_logged", "log_call", issues);
 export const logCallSystemError = (): JsonObject => ({ call_logged: "error", next: SYSTEM_ERROR_NEXT });
 
 export async function logCall(args: Args, context: ToolContext): Promise<JsonObject> {

@@ -9,11 +9,13 @@ import {
   findCatalogProduct,
   findCustomerProduct,
   hasSafetyIssue,
+  missingDetailsResult,
   productNameSpoken,
   retryState,
   SYSTEM_ERROR_NEXT,
   warrantyStatus,
   type JsonObject,
+  type ValidationIssue,
   type WarrantyStatus,
 } from "./common";
 import type { ToolContext } from "./types";
@@ -23,11 +25,14 @@ export const complaintSchema = z.object({
   product: z.string().min(1),
   problem: z.string().min(1),
   purchase_channel: z.enum(PURCHASE_CHANNELS),
-  whatsapp: z.boolean(),
+  whatsapp: z.boolean().optional(),
   area: z.string().min(1),
   pincode: z.string().regex(/^\d{6}$/).optional(),
   pincode_unknown: z.boolean().optional(),
-}).strict().refine((args) => args.pincode !== undefined || args.pincode_unknown === true, {
+}).strict().refine((args) => args.whatsapp !== undefined, {
+  message: "whatsapp is required",
+  path: ["whatsapp"],
+}).refine((args) => args.pincode !== undefined || args.pincode_unknown === true, {
   message: "pincode is required unless pincode_unknown is true",
   path: ["pincode"],
 });
@@ -46,8 +51,10 @@ function errorResult(next: string): JsonObject {
   };
 }
 
-export const complaintValidationError = (): JsonObject =>
-  errorResult("Collect the catalog product type, product, problem, purchase place, WhatsApp answer and visit address, with either the six-digit pincode or pincode_unknown true, then retry create_complaint.");
+export const complaintValidationError = (_args: unknown, issues: readonly ValidationIssue[] = []): JsonObject => ({
+  ...errorResult(""),
+  ...missingDetailsResult("complaint_result", "create_complaint", issues),
+});
 export const complaintSystemError = (): JsonObject => errorResult(SYSTEM_ERROR_NEXT);
 
 export async function createComplaint(args: Args, context: ToolContext): Promise<JsonObject> {
@@ -79,7 +86,7 @@ export async function createComplaint(args: Args, context: ToolContext): Promise
     product,
     problem: args.problem,
     purchase_channel: args.purchase_channel,
-    whatsapp: args.whatsapp,
+    whatsapp: args.whatsapp!,
     area: args.area,
     pincode,
     pincode_unknown: pincodeUnknown,

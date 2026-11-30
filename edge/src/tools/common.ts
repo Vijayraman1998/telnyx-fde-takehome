@@ -12,6 +12,52 @@ import { rupeesSpoken, ticketSpoken } from "../spoken";
 export type JsonObject = Record<string, unknown>;
 export type WarrantyStatus = "active" | "expired" | "unknown";
 
+export interface ValidationIssue {
+  path: PropertyKey[];
+  keys?: PropertyKey[];
+}
+
+const MISSING_FIELD_PHRASES: Record<string, string> = {
+  whatsapp: "whether this number has WhatsApp",
+  pincode: "the pincode, or pincode_unknown true if the caller does not know it",
+  pincode_unknown: "the pincode, or pincode_unknown true if the caller does not know it",
+  purchase_date: "when they bought it",
+  purchase_channel: "where they bought it",
+  area: "the visit address",
+  product_type: "the product category",
+  product: "the product",
+  problem: "the issue",
+  model: "the product model",
+  purchase_month: "the purchase month",
+  first_name: "the caller's first name",
+  reason_type: "the reason type for logging the call",
+  reason: "a short reason for logging the call",
+};
+
+function spokenList(items: string[]): string {
+  if (items.length < 2) return items[0] ?? "the required tool details";
+  return `${items.slice(0, -1).join(", ")}, and ${items[items.length - 1]}`;
+}
+
+export function missingDetailsResult(
+  resultField: string,
+  toolName: string,
+  issues: readonly ValidationIssue[],
+): JsonObject {
+  const fields = issues.flatMap((issue) => {
+    const field = issue.path[0];
+    if (typeof field === "string") return [field];
+    return (issue.keys ?? []).filter((key): key is string => typeof key === "string");
+  });
+  const missing = [...new Set(fields)];
+  const spoken = spokenList(missing.map((field) => MISSING_FIELD_PHRASES[field] ?? field.replace(/_/g, " ")));
+  return {
+    [resultField]: "missing_details",
+    missing,
+    next: `Some details are missing: ${spoken}. If the caller already said them, pass them; otherwise ask only for those, then call ${toolName} again.`,
+  };
+}
+
 export const SYSTEM_ERROR_NEXT = "Apologise that the service system is unavailable and suggest calling again in a few minutes; offer to log the call.";
 
 export function installationDuplicateResult(ticket: Ticket): JsonObject {
