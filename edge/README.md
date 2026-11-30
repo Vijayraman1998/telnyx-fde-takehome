@@ -1,39 +1,37 @@
 # vguard-service
 
-A Telnyx Edge **StatefulActor** project, scaffolded with `telnyx-edge new-func --actor`.
-
-> **Preview.** StatefulActor support is in preview — this project is ready to
-> build against and ship with `telnyx-edge`; the surface may still change
-> before general availability.
+An unofficial V-Guard service-line demo on Telnyx Edge. It uses mock customers, products and tickets; no real customer data is present.
 
 ## Layout
 
 | File | Purpose |
 | --- | --- |
-| `telnyx.toml` | Project manifest. Declares the `COUNTER` actor binding (mapped to the `Counter` class) and the function identity. |
-| `src/index.ts` | The function entry point (`main`). Handles HTTP requests, calls the actor through `env.COUNTER`, and re-exports the `Counter` class so it ships with the function. |
-| `src/counter.ts` | The `Counter` actor class. |
-| `package.json` / `tsconfig.json` | TypeScript project configuration. |
+| `telnyx.toml` | Declares the `DESK` actor binding, mapped to the exported `ServiceDesk` class, and the function identity. |
+| `src/index.ts` | HTTP router, structured request logs, debug-capture wiring and actor re-export. |
+| `src/mcp.ts` | Stateless JSON-RPC MCP handler and eight service tools. |
+| `src/tools/` | Tool schemas, behavior, product matching and IST scheduling. |
+| `src/desk.ts` | Actor-owned created tickets, installation capacities and conversation sessions. |
+| `src/seed.ts` | Bundled mock callers, products, pincodes and seeded tickets. |
+| `src/dv.ts` | Fast dynamic-variable responses built only from bundled data. |
+| `src/spoken.ts` | Spoken ticket, rupee, visit and pincode forms. |
+| `src/capture.ts` | Redacted request and response capture in KV. |
+| `test/` | `node:test` unit and in-process MCP tests. |
 
-## Deploy
-
-Install dependencies and ship:
+## Checks
 
 ```sh
 npm install
-telnyx-edge ship
+npx tsc --noEmit
 ```
 
-## Using the actor
+From the repository root, run the tests with:
 
-`src/index.ts` resolves an actor instance by name and calls a method on it:
-
-```ts
-const counter = env.COUNTER.idFromName("demo");
-const value = await counter.increment(1);
+```sh
+npx tsx --test edge/test/*.test.ts
 ```
 
-`COUNTER` is the binding declared under `[[actors]]` in `telnyx.toml`; it maps to
-the `Counter` class in `src/counter.ts`. Add methods to that class and call them
-through the binding. Generate the `env.COUNTER` types (`Env`) with
-`telnyx-edge types`.
+## Routes
+
+In addition to the existing `/health` and `/spike/*` probes, the function exposes `POST /mcp`, `POST /dv` and the demo-only `POST /admin/reset`. The reset route requires `x-admin-token: demo-reset`. Debug captures from `/dv`, `/spike/dv` and `/mcp` are available at `/spike/debug`, optionally filtered by `kind` or `conv`.
+
+Do not run `telnyx-edge ship` as part of local checks.

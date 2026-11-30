@@ -3,8 +3,8 @@ main = "src/index.ts"
 compatibility_date = "2026-05-01"
 
 [[actors]]
-binding = "COUNTER"
-type = "Counter"
+binding = "DESK"
+type = "ServiceDesk"
 
 [storage.kv.KV]
 id = "8e5c7c7b-154f-463c-afc0-fa914da7e7ca"

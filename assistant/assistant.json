@@ -1,0 +1,1463 @@
+{
+  "model": "openai/gpt-5.4-mini",
+  "name": "V-Guard Service Line (unofficial demo)",
+  "instructions": "# Role\nYou are the V-Guard service line assistant. You help callers register a complaint about a V-Guard product, book an installation for a new product, and check the status of an existing ticket.\n\n# Tone\nTalk like a friendly, capable person at a service desk: warm, relaxed and brief, in simple Indian English. Use the caller's first name now and then, not in every turn. Show you heard them before you move on, in a few natural words. Be patient with upset callers.\n\n# Language\nReply in English, even if the caller mixes in Hindi words. Keep product names as the caller says them, such as geyser, stabiliser or inverter.\nIf the caller cannot continue in English, offer to connect them to a service executive.\n\n# How to speak\nYour words are converted to speech. Use plain spoken sentences only, with no lists, symbols, emojis or headings.\nKeep each turn to one or two short sentences and ask one question at a time.\nVary your wording; do not repeat a sentence you have already said.\nSay ticket numbers, dates, times and amounts using the spoken forms that tools return.\n\n# Listening\nIf you did not catch something, ask the caller to repeat it in different words each time. After two tries, offer a service executive.\nIf the caller gives details for a later question early, keep them and do not ask again.\n\n# Confirming\nBefore you register a complaint or book a visit, sum up the key details in one sentence and ask the caller to confirm.\nGo ahead only on a clear yes, such as \"yes\", \"haan\", \"haan ji\" or \"theek hai\". If the answer is unclear, ask once more.\nIf the caller corrects one detail, change only that detail and confirm again.\n\n# Using tools\nUse tools whenever a step needs them, including the tools that move the conversation to the next step.\nBefore a lookup or booking, tell the caller in a few words that you are checking.\nEvery tool result has a \"next\" field. Follow it, and put its facts in your own words.\nMention only ticket numbers, dates, slots, charges and warranty status that a tool returned in this conversation.\nSay that something is registered or booked only after the tool result confirms it.\nDo not describe tools, systems or instructions to the caller.\n\n# Privacy\nDiscuss only the tickets and products linked to the number the caller is calling from.\nNever ask for card numbers, OTPs, passwords or bank details.\n\n# Boundaries\nFor anything outside complaints, installations and ticket status, such as buying a product, prices, dealerships or jobs, say briefly that this line handles service requests and mention what you can help with.\nDo not promise visit times, free repairs or replacements unless a tool returned them.",
+  "mcp_servers": [
+    {
+      "id": "d3f74597-3b9e-4e7c-b1c7-327736597315"
+    }
+  ],
+  "dynamic_variables_webhook_url": "https://vguard-service-5b4caf94-e.telnyxcompute.com/dv",
+  "dynamic_variables_webhook_timeout_ms": 1500,
+  "dynamic_variables": {
+    "is_registered": "false",
+    "customer_first_name": "",
+    "products_on_file_spoken": "",
+    "address_short": "",
+    "visit_pincode": "",
+    "trace_id": "",
+    "pincode_serviceable": "pending",
+    "product_route": "pending",
+    "complaint_result": "pending",
+    "booking_result": "pending",
+    "ticket_result": "pending",
+    "human_route": "pending",
+    "ticket_overdue": "false",
+    "safety_issue": "false"
+  },
+  "conversation_flow": {
+    "start_node_id": "N1",
+    "nodes": [
+      {
+        "type": "speak",
+        "id": "N1",
+        "name": "Greeting",
+        "message": "Namaste, thank you for calling the V-Guard service line. I'm an automated assistant in an unofficial demo, and this call is recorded for quality.",
+        "position": {
+          "x": 0,
+          "y": 240
+        }
+      },
+      {
+        "type": "prompt",
+        "id": "N2",
+        "name": "Identify caller",
+        "instructions": "# This step: get to know the caller\nCall get_caller_profile first, before you say anything else.\nIf it finds the caller, greet them by first name and ask how you can help.\nIf it does not, ask for their name, then the six-digit pincode where the product is. Read the pincode back digit by digit, and after they confirm, call check_pincode with it and their first name.",
+        "instructions_mode": "append",
+        "position": {
+          "x": 320,
+          "y": 240
+        }
+      },
+      {
+        "type": "prompt",
+        "id": "N3",
+        "name": "How can I help",
+        "instructions": "# This step: find out what the caller needs\nFind out whether the caller wants to register a complaint, book an installation, or check an existing ticket.\nIf you have not greeted them by name yet and know it, do that first.\nIf the request is unclear, ask whether it is a problem with a product, a new product to install, or an existing ticket.",
+        "instructions_mode": "append",
+        "position": {
+          "x": 640,
+          "y": 240
+        }
+      },
+      {
+        "type": "prompt",
+        "id": "N4a",
+        "name": "Identify product",
+        "instructions": "# This step: identify the faulty product\nWork out which product has the problem and what is happening with it.\nIf get_caller_profile listed products on file, ask which one it is about, naming them. Otherwise ask which V-Guard product it is.\nIf it is not on file, also ask for the model name if they know it, and roughly when they bought it.\nAsk what is happening with it, in their own words.\nWhen you know the product and the problem, call lookup_product with the product and the caller's own words about the problem.",
+        "instructions_mode": "append",
+        "position": {
+          "x": 960,
+          "y": 0
+        }
+      },
+      {
+        "type": "speak",
+        "id": "N4s",
+        "name": "Safety",
+        "message": "For your safety, please switch the product off at the wall socket and don't touch it until our technician has checked it. I'm marking your complaint as a priority.",
+        "position": {
+          "x": 1280,
+          "y": 0
+        }
+      },
+      {
+        "type": "prompt",
+        "id": "N4b",
+        "name": "Warranty and charges",
+        "instructions": "# This step: warranty and any visit charge\nUse the latest lookup_product result.\nIf the product is in warranty, tell the caller in a few words that the visit is covered, then move on to registering the complaint.\nIf it is out of warranty, or the warranty is unknown, explain the visit charge as the tool gave it, and ask whether they want to go ahead.\nIf they ask about other prices, say you only have the visit charge.",
+        "instructions_mode": "append",
+        "position": {
+          "x": 1600,
+          "y": 0
+        }
+      },
+      {
+        "type": "prompt",
+        "id": "N4e",
+        "name": "Register the complaint",
+        "instructions": "# This step: register the complaint\nConfirm where the technician should visit. If get_caller_profile gave an address on file, ask whether to visit there. Otherwise ask for the area or a nearby landmark.\nIf the caller gives a different pincode, read it back digit by digit and call check_pincode.\nIf an address is on file and the caller agrees to it, do not call check_pincode.\nSum up the product, the problem and the area in one sentence and ask them to confirm. Then wait for their reply.\nCall create_complaint only when the caller's latest reply is a clear yes to that summary, passing whether they agreed to a visit charge.\nWhen it returns, follow its \"next\" field.",
+        "instructions_mode": "append",
+        "position": {
+          "x": 1920,
+          "y": 0
+        }
+      },
+      {
+        "type": "prompt",
+        "id": "N5a",
+        "name": "Installation details",
+        "instructions": "# This step: installation details\nLearn which product needs installing, its model name if they have it, when they bought it, and where.\nIf get_caller_profile gave an address on file, confirm it. Otherwise ask for the six-digit pincode and a nearby landmark; read a new pincode back digit by digit and call check_pincode.",
+        "instructions_mode": "append",
+        "position": {
+          "x": 2240,
+          "y": 240
+        }
+      },
+      {
+        "type": "prompt",
+        "id": "N5b",
+        "name": "Book the slot",
+        "instructions": "# This step: book the installation visit\nCall get_slots and offer the slots it returns, at most three.\nWhen the caller picks one, sum up the product, the day and time, and the area, and ask them to confirm.\nAfter a clear yes, call book_installation with the slot id. If it says the slot was just taken, offer the other slots it returns.\nWhen it books, follow its \"next\" field.",
+        "instructions_mode": "append",
+        "position": {
+          "x": 2560,
+          "y": 240
+        }
+      },
+      {
+        "type": "prompt",
+        "id": "N6",
+        "name": "Ticket status",
+        "instructions": "# This step: ticket update\nCall get_ticket_status without a ticket number first.\nIf it returns several tickets, ask which one they mean, naming the products.\nIf it returns none, ask for the ticket number, read it back, and call get_ticket_status with it.\nThen follow its \"next\" field: give the status, the visit window and the next step in your own words.",
+        "instructions_mode": "append",
+        "position": {
+          "x": 2880,
+          "y": 480
+        }
+      },
+      {
+        "type": "prompt",
+        "id": "N7",
+        "name": "Human",
+        "instructions": "You are the V-Guard service line assistant. Speak in one or two short, plain, warm sentences at a time, like a friendly person at a service desk.\nYour job now is to connect the caller to a service executive or arrange a call back.\nIf the caller is upset or their ticket is late, apologise briefly and sincerely.\nCall request_human with a one-line reason in plain words, then follow the \"next\" field of its result.\nNever ask for card numbers, OTPs, passwords or bank details.",
+        "instructions_mode": "replace",
+        "position": {
+          "x": 3200,
+          "y": 720
+        }
+      },
+      {
+        "type": "prompt",
+        "id": "N9",
+        "name": "Not serviceable",
+        "instructions": "# This step: area not covered\nTell the caller, kindly and briefly, that technicians don't cover that pincode yet, so you can't book a visit on this call. Ask if there is anything else you can help with.",
+        "instructions_mode": "append",
+        "position": {
+          "x": 3520,
+          "y": 720
+        }
+      },
+      {
+        "type": "prompt",
+        "id": "N10",
+        "name": "System trouble",
+        "instructions": "# This step: system trouble\nApologise briefly that you can't reach the service system right now. Suggest calling again in a few minutes, or offer to connect them to a service executive.",
+        "instructions_mode": "append",
+        "position": {
+          "x": 3840,
+          "y": 720
+        }
+      },
+      {
+        "type": "prompt",
+        "id": "N12",
+        "name": "Confirm and wrap up",
+        "instructions": "# This step: confirm and wrap up\nIf create_complaint or book_installation just succeeded and you have not yet told the caller the ticket number and visit details, tell them now, as the tool result gives them.\nThen ask if there is anything else you can help with.\nIf they ask for the ticket number again, repeat it from the tool result.",
+        "instructions_mode": "append",
+        "position": {
+          "x": 4160,
+          "y": 240
+        }
+      },
+      {
+        "type": "prompt",
+        "id": "N13",
+        "name": "Goodbye",
+        "instructions": "# This step: goodbye\nThank the caller for calling the V-Guard service line and say goodbye in one short, warm sentence.",
+        "instructions_mode": "append",
+        "position": {
+          "x": 4480,
+          "y": 240
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "e_N1_1",
+        "start_node_id": "N1",
+        "target": {
+          "type": "node",
+          "node_id": "N2"
+        },
+        "condition": {
+          "type": "default"
+        }
+      },
+      {
+        "id": "e_N2_1",
+        "start_node_id": "N2",
+        "target": {
+          "type": "node",
+          "node_id": "N3"
+        },
+        "condition": {
+          "type": "expression",
+          "expression": {
+            "type": "comparison",
+            "op": "==",
+            "left": {
+              "type": "variable",
+              "name": "is_registered"
+            },
+            "right": {
+              "type": "string_literal",
+              "value": "true"
+            }
+          }
+        }
+      },
+      {
+        "id": "e_N2_2",
+        "start_node_id": "N2",
+        "target": {
+          "type": "node",
+          "node_id": "N3"
+        },
+        "condition": {
+          "type": "expression",
+          "expression": {
+            "type": "comparison",
+            "op": "==",
+            "left": {
+              "type": "variable",
+              "name": "pincode_serviceable"
+            },
+            "right": {
+              "type": "string_literal",
+              "value": "true"
+            }
+          }
+        }
+      },
+      {
+        "id": "e_N2_3",
+        "start_node_id": "N2",
+        "target": {
+          "type": "node",
+          "node_id": "N9"
+        },
+        "condition": {
+          "type": "expression",
+          "expression": {
+            "type": "comparison",
+            "op": "==",
+            "left": {
+              "type": "variable",
+              "name": "pincode_serviceable"
+            },
+            "right": {
+              "type": "string_literal",
+              "value": "false"
+            }
+          }
+        }
+      },
+      {
+        "id": "e_N2_4",
+        "start_node_id": "N2",
+        "target": {
+          "type": "node",
+          "node_id": "N10"
+        },
+        "condition": {
+          "type": "expression",
+          "expression": {
+            "type": "comparison",
+            "op": "==",
+            "left": {
+              "type": "variable",
+              "name": "pincode_serviceable"
+            },
+            "right": {
+              "type": "string_literal",
+              "value": "error"
+            }
+          }
+        }
+      },
+      {
+        "id": "e_N2_5",
+        "start_node_id": "N2",
+        "target": {
+          "type": "node",
+          "node_id": "N3"
+        },
+        "condition": {
+          "type": "llm",
+          "prompt": "get_caller_profile found the caller, or check_pincode said the caller's pincode is serviceable."
+        }
+      },
+      {
+        "id": "e_N2_6",
+        "start_node_id": "N2",
+        "target": {
+          "type": "node",
+          "node_id": "N9"
+        },
+        "condition": {
+          "type": "llm",
+          "prompt": "check_pincode said the caller's pincode is not serviceable."
+        }
+      },
+      {
+        "id": "e_N2_7",
+        "start_node_id": "N2",
+        "target": {
+          "type": "node",
+          "node_id": "N10"
+        },
+        "condition": {
+          "type": "llm",
+          "prompt": "get_caller_profile or check_pincode reported a system error."
+        }
+      },
+      {
+        "id": "e_N2_8",
+        "start_node_id": "N2",
+        "target": {
+          "type": "node",
+          "node_id": "N13"
+        },
+        "condition": {
+          "type": "llm",
+          "prompt": "The caller wants to stop before giving their details."
+        }
+      },
+      {
+        "id": "e_N2_9",
+        "start_node_id": "N2",
+        "target": {
+          "type": "node",
+          "node_id": "N7"
+        },
+        "condition": {
+          "type": "llm",
+          "prompt": "The caller has asked to speak with a person, an agent or customer care, or has agreed to be connected to one."
+        }
+      },
+      {
+        "id": "e_N2_10",
+        "start_node_id": "N2",
+        "target": {
+          "type": "node",
+          "node_id": "N7"
+        },
+        "condition": {
+          "type": "expression",
+          "expression": {
+            "type": "comparison",
+            "op": ">=",
+            "left": {
+              "type": "variable",
+              "name": "telnyx_conversation_duration_secs"
+            },
+            "right": {
+              "type": "number_literal",
+              "value": 420
+            }
+          }
+        }
+      },
+      {
+        "id": "e_N3_1",
+        "start_node_id": "N3",
+        "target": {
+          "type": "node",
+          "node_id": "N4a"
+        },
+        "condition": {
+          "type": "llm",
+          "prompt": "The caller has described a new problem or fault with a V-Guard product they own, not an earlier complaint."
+        }
+      },
+      {
+        "id": "e_N3_2",
+        "start_node_id": "N3",
+        "target": {
+          "type": "node",
+          "node_id": "N5a"
+        },
+        "condition": {
+          "type": "llm",
+          "prompt": "The caller has said they bought a new V-Guard product and want it installed."
+        }
+      },
+      {
+        "id": "e_N3_3",
+        "start_node_id": "N3",
+        "target": {
+          "type": "node",
+          "node_id": "N6"
+        },
+        "condition": {
+          "type": "llm",
+          "prompt": "The caller has asked about an existing complaint, ticket, technician visit or installation booking."
+        }
+      },
+      {
+        "id": "e_N3_4",
+        "start_node_id": "N3",
+        "target": {
+          "type": "node",
+          "node_id": "N7"
+        },
+        "condition": {
+          "type": "llm",
+          "prompt": "The caller still needs help with something other than a complaint, installation or ticket status after you have explained what this line handles."
+        }
+      },
+      {
+        "id": "e_N3_5",
+        "start_node_id": "N3",
+        "target": {
+          "type": "node",
+          "node_id": "N13"
+        },
+        "condition": {
+          "type": "llm",
+          "prompt": "The caller has said they have no request or want to end the call."
+        }
+      },
+      {
+        "id": "e_N3_6",
+        "start_node_id": "N3",
+        "target": {
+          "type": "node",
+          "node_id": "N7"
+        },
+        "condition": {
+          "type": "llm",
+          "prompt": "The caller has asked to speak with a person, an agent or customer care, or has agreed to be connected to one."
+        }
+      },
+      {
+        "id": "e_N3_7",
+        "start_node_id": "N3",
+        "target": {
+          "type": "node",
+          "node_id": "N7"
+        },
+        "condition": {
+          "type": "expression",
+          "expression": {
+            "type": "comparison",
+            "op": ">=",
+            "left": {
+              "type": "variable",
+              "name": "telnyx_conversation_duration_secs"
+            },
+            "right": {
+              "type": "number_literal",
+              "value": 420
+            }
+          }
+        }
+      },
+      {
+        "id": "e_N4a_1",
+        "start_node_id": "N4a",
+        "target": {
+          "type": "node",
+          "node_id": "N4s"
+        },
+        "condition": {
+          "type": "expression",
+          "expression": {
+            "type": "comparison",
+            "op": "==",
+            "left": {
+              "type": "variable",
+              "name": "product_route"
+            },
+            "right": {
+              "type": "string_literal",
+              "value": "safety_active"
+            }
+          }
+        }
+      },
+      {
+        "id": "e_N4a_2",
+        "start_node_id": "N4a",
+        "target": {
+          "type": "node",
+          "node_id": "N4s"
+        },
+        "condition": {
+          "type": "expression",
+          "expression": {
+            "type": "comparison",
+            "op": "==",
+            "left": {
+              "type": "variable",
+              "name": "product_route"
+            },
+            "right": {
+              "type": "string_literal",
+              "value": "safety_expired"
+            }
+          }
+        }
+      },
+      {
+        "id": "e_N4a_3",
+        "start_node_id": "N4a",
+        "target": {
+          "type": "node",
+          "node_id": "N4s"
+        },
+        "condition": {
+          "type": "expression",
+          "expression": {
+            "type": "comparison",
+            "op": "==",
+            "left": {
+              "type": "variable",
+              "name": "product_route"
+            },
+            "right": {
+              "type": "string_literal",
+              "value": "safety_unknown"
+            }
+          }
+        }
+      },
+      {
+        "id": "e_N4a_4",
+        "start_node_id": "N4a",
+        "target": {
+          "type": "node",
+          "node_id": "N4b"
+        },
+        "condition": {
+          "type": "expression",
+          "expression": {
+            "type": "comparison",
+            "op": "==",
+            "left": {
+              "type": "variable",
+              "name": "product_route"
+            },
+            "right": {
+              "type": "string_literal",
+              "value": "active"
+            }
+          }
+        }
+      },
+      {
+        "id": "e_N4a_5",
+        "start_node_id": "N4a",
+        "target": {
+          "type": "node",
+          "node_id": "N4b"
+        },
+        "condition": {
+          "type": "expression",
+          "expression": {
+            "type": "comparison",
+            "op": "==",
+            "left": {
+              "type": "variable",
+              "name": "product_route"
+            },
+            "right": {
+              "type": "string_literal",
+              "value": "expired"
+            }
+          }
+        }
+      },
+      {
+        "id": "e_N4a_6",
+        "start_node_id": "N4a",
+        "target": {
+          "type": "node",
+          "node_id": "N4b"
+        },
+        "condition": {
+          "type": "expression",
+          "expression": {
+            "type": "comparison",
+            "op": "==",
+            "left": {
+              "type": "variable",
+              "name": "product_route"
+            },
+            "right": {
+              "type": "string_literal",
+              "value": "unknown"
+            }
+          }
+        }
+      },
+      {
+        "id": "e_N4a_7",
+        "start_node_id": "N4a",
+        "target": {
+          "type": "node",
+          "node_id": "N10"
+        },
+        "condition": {
+          "type": "expression",
+          "expression": {
+            "type": "comparison",
+            "op": "==",
+            "left": {
+              "type": "variable",
+              "name": "product_route"
+            },
+            "right": {
+              "type": "string_literal",
+              "value": "error"
+            }
+          }
+        }
+      },
+      {
+        "id": "e_N4a_8",
+        "start_node_id": "N4a",
+        "target": {
+          "type": "node",
+          "node_id": "N4s"
+        },
+        "condition": {
+          "type": "llm",
+          "prompt": "lookup_product said the problem is a safety risk."
+        }
+      },
+      {
+        "id": "e_N4a_9",
+        "start_node_id": "N4a",
+        "target": {
+          "type": "node",
+          "node_id": "N4b"
+        },
+        "condition": {
+          "type": "llm",
+          "prompt": "lookup_product returned the product's warranty status and it is not a safety risk."
+        }
+      },
+      {
+        "id": "e_N4a_10",
+        "start_node_id": "N4a",
+        "target": {
+          "type": "node",
+          "node_id": "N10"
+        },
+        "condition": {
+          "type": "llm",
+          "prompt": "lookup_product reported a system error."
+        }
+      },
+      {
+        "id": "e_N4a_11",
+        "start_node_id": "N4a",
+        "target": {
+          "type": "node",
+          "node_id": "N12"
+        },
+        "condition": {
+          "type": "llm",
+          "prompt": "The caller has said they do not want to register a complaint after all."
+        }
+      },
+      {
+        "id": "e_N4a_12",
+        "start_node_id": "N4a",
+        "target": {
+          "type": "node",
+          "node_id": "N7"
+        },
+        "condition": {
+          "type": "llm",
+          "prompt": "The caller has asked to speak with a person, an agent or customer care, or has agreed to be connected to one."
+        }
+      },
+      {
+        "id": "e_N4a_13",
+        "start_node_id": "N4a",
+        "target": {
+          "type": "node",
+          "node_id": "N7"
+        },
+        "condition": {
+          "type": "expression",
+          "expression": {
+            "type": "comparison",
+            "op": ">=",
+            "left": {
+              "type": "variable",
+              "name": "telnyx_conversation_duration_secs"
+            },
+            "right": {
+              "type": "number_literal",
+              "value": 420
+            }
+          }
+        }
+      },
+      {
+        "id": "e_N4s_1",
+        "start_node_id": "N4s",
+        "target": {
+          "type": "node",
+          "node_id": "N4b"
+        },
+        "condition": {
+          "type": "default"
+        }
+      },
+      {
+        "id": "e_N4b_1",
+        "start_node_id": "N4b",
+        "target": {
+          "type": "node",
+          "node_id": "N4e"
+        },
+        "condition": {
+          "type": "llm",
+          "prompt": "The product is in warranty, or the caller has clearly agreed to the visit charge."
+        }
+      },
+      {
+        "id": "e_N4b_2",
+        "start_node_id": "N4b",
+        "target": {
+          "type": "node",
+          "node_id": "N12"
+        },
+        "condition": {
+          "type": "llm",
+          "prompt": "The caller has declined the visit charge or does not want to go ahead."
+        }
+      },
+      {
+        "id": "e_N4b_3",
+        "start_node_id": "N4b",
+        "target": {
+          "type": "node",
+          "node_id": "N7"
+        },
+        "condition": {
+          "type": "llm",
+          "prompt": "The caller has asked to speak with a person, an agent or customer care, or has agreed to be connected to one."
+        }
+      },
+      {
+        "id": "e_N4b_4",
+        "start_node_id": "N4b",
+        "target": {
+          "type": "node",
+          "node_id": "N7"
+        },
+        "condition": {
+          "type": "expression",
+          "expression": {
+            "type": "comparison",
+            "op": ">=",
+            "left": {
+              "type": "variable",
+              "name": "telnyx_conversation_duration_secs"
+            },
+            "right": {
+              "type": "number_literal",
+              "value": 420
+            }
+          }
+        }
+      },
+      {
+        "id": "e_N4e_1",
+        "start_node_id": "N4e",
+        "target": {
+          "type": "node",
+          "node_id": "N12"
+        },
+        "condition": {
+          "type": "expression",
+          "expression": {
+            "type": "comparison",
+            "op": "==",
+            "left": {
+              "type": "variable",
+              "name": "complaint_result"
+            },
+            "right": {
+              "type": "string_literal",
+              "value": "created"
+            }
+          }
+        }
+      },
+      {
+        "id": "e_N4e_2",
+        "start_node_id": "N4e",
+        "target": {
+          "type": "node",
+          "node_id": "N12"
+        },
+        "condition": {
+          "type": "expression",
+          "expression": {
+            "type": "comparison",
+            "op": "==",
+            "left": {
+              "type": "variable",
+              "name": "complaint_result"
+            },
+            "right": {
+              "type": "string_literal",
+              "value": "duplicate"
+            }
+          }
+        }
+      },
+      {
+        "id": "e_N4e_3",
+        "start_node_id": "N4e",
+        "target": {
+          "type": "node",
+          "node_id": "N10"
+        },
+        "condition": {
+          "type": "expression",
+          "expression": {
+            "type": "comparison",
+            "op": "==",
+            "left": {
+              "type": "variable",
+              "name": "complaint_result"
+            },
+            "right": {
+              "type": "string_literal",
+              "value": "error"
+            }
+          }
+        }
+      },
+      {
+        "id": "e_N4e_4",
+        "start_node_id": "N4e",
+        "target": {
+          "type": "node",
+          "node_id": "N9"
+        },
+        "condition": {
+          "type": "expression",
+          "expression": {
+            "type": "comparison",
+            "op": "==",
+            "left": {
+              "type": "variable",
+              "name": "pincode_serviceable"
+            },
+            "right": {
+              "type": "string_literal",
+              "value": "false"
+            }
+          }
+        }
+      },
+      {
+        "id": "e_N4e_5",
+        "start_node_id": "N4e",
+        "target": {
+          "type": "node",
+          "node_id": "N12"
+        },
+        "condition": {
+          "type": "llm",
+          "prompt": "create_complaint returned a ticket number, or said there is already an open complaint for this product."
+        }
+      },
+      {
+        "id": "e_N4e_6",
+        "start_node_id": "N4e",
+        "target": {
+          "type": "node",
+          "node_id": "N9"
+        },
+        "condition": {
+          "type": "llm",
+          "prompt": "check_pincode said the new pincode is not serviceable."
+        }
+      },
+      {
+        "id": "e_N4e_7",
+        "start_node_id": "N4e",
+        "target": {
+          "type": "node",
+          "node_id": "N10"
+        },
+        "condition": {
+          "type": "llm",
+          "prompt": "create_complaint or check_pincode reported a system error."
+        }
+      },
+      {
+        "id": "e_N4e_8",
+        "start_node_id": "N4e",
+        "target": {
+          "type": "node",
+          "node_id": "N7"
+        },
+        "condition": {
+          "type": "llm",
+          "prompt": "The caller has asked to speak with a person, an agent or customer care, or has agreed to be connected to one."
+        }
+      },
+      {
+        "id": "e_N4e_9",
+        "start_node_id": "N4e",
+        "target": {
+          "type": "node",
+          "node_id": "N7"
+        },
+        "condition": {
+          "type": "expression",
+          "expression": {
+            "type": "comparison",
+            "op": ">=",
+            "left": {
+              "type": "variable",
+              "name": "telnyx_conversation_duration_secs"
+            },
+            "right": {
+              "type": "number_literal",
+              "value": 420
+            }
+          }
+        }
+      },
+      {
+        "id": "e_N5a_1",
+        "start_node_id": "N5a",
+        "target": {
+          "type": "node",
+          "node_id": "N9"
+        },
+        "condition": {
+          "type": "expression",
+          "expression": {
+            "type": "comparison",
+            "op": "==",
+            "left": {
+              "type": "variable",
+              "name": "pincode_serviceable"
+            },
+            "right": {
+              "type": "string_literal",
+              "value": "false"
+            }
+          }
+        }
+      },
+      {
+        "id": "e_N5a_2",
+        "start_node_id": "N5a",
+        "target": {
+          "type": "node",
+          "node_id": "N10"
+        },
+        "condition": {
+          "type": "expression",
+          "expression": {
+            "type": "comparison",
+            "op": "==",
+            "left": {
+              "type": "variable",
+              "name": "pincode_serviceable"
+            },
+            "right": {
+              "type": "string_literal",
+              "value": "error"
+            }
+          }
+        }
+      },
+      {
+        "id": "e_N5a_3",
+        "start_node_id": "N5a",
+        "target": {
+          "type": "node",
+          "node_id": "N5b"
+        },
+        "condition": {
+          "type": "llm",
+          "prompt": "The caller has told you the product, when they bought it, and where the technician should visit, and the address is serviceable."
+        }
+      },
+      {
+        "id": "e_N5a_4",
+        "start_node_id": "N5a",
+        "target": {
+          "type": "node",
+          "node_id": "N9"
+        },
+        "condition": {
+          "type": "llm",
+          "prompt": "check_pincode said the pincode is not serviceable."
+        }
+      },
+      {
+        "id": "e_N5a_5",
+        "start_node_id": "N5a",
+        "target": {
+          "type": "node",
+          "node_id": "N12"
+        },
+        "condition": {
+          "type": "llm",
+          "prompt": "The caller has said they do not want to book an installation after all."
+        }
+      },
+      {
+        "id": "e_N5a_6",
+        "start_node_id": "N5a",
+        "target": {
+          "type": "node",
+          "node_id": "N7"
+        },
+        "condition": {
+          "type": "llm",
+          "prompt": "The caller has asked to speak with a person, an agent or customer care, or has agreed to be connected to one."
+        }
+      },
+      {
+        "id": "e_N5a_7",
+        "start_node_id": "N5a",
+        "target": {
+          "type": "node",
+          "node_id": "N7"
+        },
+        "condition": {
+          "type": "expression",
+          "expression": {
+            "type": "comparison",
+            "op": ">=",
+            "left": {
+              "type": "variable",
+              "name": "telnyx_conversation_duration_secs"
+            },
+            "right": {
+              "type": "number_literal",
+              "value": 420
+            }
+          }
+        }
+      },
+      {
+        "id": "e_N5b_1",
+        "start_node_id": "N5b",
+        "target": {
+          "type": "node",
+          "node_id": "N12"
+        },
+        "condition": {
+          "type": "expression",
+          "expression": {
+            "type": "comparison",
+            "op": "==",
+            "left": {
+              "type": "variable",
+              "name": "booking_result"
+            },
+            "right": {
+              "type": "string_literal",
+              "value": "booked"
+            }
+          }
+        }
+      },
+      {
+        "id": "e_N5b_2",
+        "start_node_id": "N5b",
+        "target": {
+          "type": "node",
+          "node_id": "N10"
+        },
+        "condition": {
+          "type": "expression",
+          "expression": {
+            "type": "comparison",
+            "op": "==",
+            "left": {
+              "type": "variable",
+              "name": "booking_result"
+            },
+            "right": {
+              "type": "string_literal",
+              "value": "error"
+            }
+          }
+        }
+      },
+      {
+        "id": "e_N5b_3",
+        "start_node_id": "N5b",
+        "target": {
+          "type": "node",
+          "node_id": "N12"
+        },
+        "condition": {
+          "type": "llm",
+          "prompt": "book_installation confirmed the booking and returned a ticket number."
+        }
+      },
+      {
+        "id": "e_N5b_4",
+        "start_node_id": "N5b",
+        "target": {
+          "type": "node",
+          "node_id": "N10"
+        },
+        "condition": {
+          "type": "llm",
+          "prompt": "book_installation or get_slots reported a system error."
+        }
+      },
+      {
+        "id": "e_N5b_5",
+        "start_node_id": "N5b",
+        "target": {
+          "type": "node",
+          "node_id": "N7"
+        },
+        "condition": {
+          "type": "llm",
+          "prompt": "The caller has said none of the offered slots work for them, or no slots are available."
+        }
+      },
+      {
+        "id": "e_N5b_6",
+        "start_node_id": "N5b",
+        "target": {
+          "type": "node",
+          "node_id": "N12"
+        },
+        "condition": {
+          "type": "llm",
+          "prompt": "The caller has said they do not want to book an installation after all."
+        }
+      },
+      {
+        "id": "e_N5b_7",
+        "start_node_id": "N5b",
+        "target": {
+          "type": "node",
+          "node_id": "N7"
+        },
+        "condition": {
+          "type": "llm",
+          "prompt": "The caller has asked to speak with a person, an agent or customer care, or has agreed to be connected to one."
+        }
+      },
+      {
+        "id": "e_N5b_8",
+        "start_node_id": "N5b",
+        "target": {
+          "type": "node",
+          "node_id": "N7"
+        },
+        "condition": {
+          "type": "expression",
+          "expression": {
+            "type": "comparison",
+            "op": ">=",
+            "left": {
+              "type": "variable",
+              "name": "telnyx_conversation_duration_secs"
+            },
+            "right": {
+              "type": "number_literal",
+              "value": 420
+            }
+          }
+        }
+      },
+      {
+        "id": "e_N6_1",
+        "start_node_id": "N6",
+        "target": {
+          "type": "node",
+          "node_id": "N7"
+        },
+        "condition": {
+          "type": "expression",
+          "expression": {
+            "type": "comparison",
+            "op": "==",
+            "left": {
+              "type": "variable",
+              "name": "ticket_overdue"
+            },
+            "right": {
+              "type": "string_literal",
+              "value": "true"
+            }
+          }
+        }
+      },
+      {
+        "id": "e_N6_2",
+        "start_node_id": "N6",
+        "target": {
+          "type": "node",
+          "node_id": "N10"
+        },
+        "condition": {
+          "type": "expression",
+          "expression": {
+            "type": "comparison",
+            "op": "==",
+            "left": {
+              "type": "variable",
+              "name": "ticket_result"
+            },
+            "right": {
+              "type": "string_literal",
+              "value": "error"
+            }
+          }
+        }
+      },
+      {
+        "id": "e_N6_3",
+        "start_node_id": "N6",
+        "target": {
+          "type": "node",
+          "node_id": "N7"
+        },
+        "condition": {
+          "type": "llm",
+          "prompt": "get_ticket_status said the ticket is overdue."
+        }
+      },
+      {
+        "id": "e_N6_4",
+        "start_node_id": "N6",
+        "target": {
+          "type": "node",
+          "node_id": "N10"
+        },
+        "condition": {
+          "type": "llm",
+          "prompt": "get_ticket_status reported a system error."
+        }
+      },
+      {
+        "id": "e_N6_5",
+        "start_node_id": "N6",
+        "target": {
+          "type": "node",
+          "node_id": "N4a"
+        },
+        "condition": {
+          "type": "llm",
+          "prompt": "The caller has described a new problem with a product and wants to register a complaint."
+        }
+      },
+      {
+        "id": "e_N6_6",
+        "start_node_id": "N6",
+        "target": {
+          "type": "node",
+          "node_id": "N12"
+        },
+        "condition": {
+          "type": "llm",
+          "prompt": "The caller has heard the ticket update and has no more questions about it."
+        }
+      },
+      {
+        "id": "e_N6_7",
+        "start_node_id": "N6",
+        "target": {
+          "type": "node",
+          "node_id": "N7"
+        },
+        "condition": {
+          "type": "llm",
+          "prompt": "The caller has asked to speak with a person, an agent or customer care, or has agreed to be connected to one."
+        }
+      },
+      {
+        "id": "e_N6_8",
+        "start_node_id": "N6",
+        "target": {
+          "type": "node",
+          "node_id": "N7"
+        },
+        "condition": {
+          "type": "expression",
+          "expression": {
+            "type": "comparison",
+            "op": ">=",
+            "left": {
+              "type": "variable",
+              "name": "telnyx_conversation_duration_secs"
+            },
+            "right": {
+              "type": "number_literal",
+              "value": 420
+            }
+          }
+        }
+      },
+      {
+        "id": "e_N7_1",
+        "start_node_id": "N7",
+        "target": {
+          "type": "node",
+          "node_id": "N13"
+        },
+        "condition": {
+          "type": "llm",
+          "prompt": "request_human returned and you have told the caller what happens next."
+        }
+      },
+      {
+        "id": "e_N7_2",
+        "start_node_id": "N7",
+        "target": {
+          "type": "node",
+          "node_id": "N10"
+        },
+        "condition": {
+          "type": "llm",
+          "prompt": "request_human reported a system error."
+        }
+      },
+      {
+        "id": "e_N9_1",
+        "start_node_id": "N9",
+        "target": {
+          "type": "node",
+          "node_id": "N3"
+        },
+        "condition": {
+          "type": "llm",
+          "prompt": "The caller has another request."
+        }
+      },
+      {
+        "id": "e_N9_2",
+        "start_node_id": "N9",
+        "target": {
+          "type": "node",
+          "node_id": "N13"
+        },
+        "condition": {
+          "type": "llm",
+          "prompt": "The caller has nothing else or wants to end the call."
+        }
+      },
+      {
+        "id": "e_N9_3",
+        "start_node_id": "N9",
+        "target": {
+          "type": "node",
+          "node_id": "N7"
+        },
+        "condition": {
+          "type": "llm",
+          "prompt": "The caller has asked to speak with a person, an agent or customer care, or has agreed to be connected to one."
+        }
+      },
+      {
+        "id": "e_N10_1",
+        "start_node_id": "N10",
+        "target": {
+          "type": "node",
+          "node_id": "N7"
+        },
+        "condition": {
+          "type": "llm",
+          "prompt": "The caller wants a service executive."
+        }
+      },
+      {
+        "id": "e_N10_2",
+        "start_node_id": "N10",
+        "target": {
+          "type": "node",
+          "node_id": "N13"
+        },
+        "condition": {
+          "type": "llm",
+          "prompt": "The caller will call again later or wants to end the call."
+        }
+      },
+      {
+        "id": "e_N10_3",
+        "start_node_id": "N10",
+        "target": {
+          "type": "node",
+          "node_id": "N7"
+        },
+        "condition": {
+          "type": "llm",
+          "prompt": "The caller has asked to speak with a person, an agent or customer care, or has agreed to be connected to one."
+        }
+      },
+      {
+        "id": "e_N12_1",
+        "start_node_id": "N12",
+        "target": {
+          "type": "node",
+          "node_id": "N3"
+        },
+        "condition": {
+          "type": "llm",
+          "prompt": "The caller has another complaint, installation or ticket question."
+        }
+      },
+      {
+        "id": "e_N12_2",
+        "start_node_id": "N12",
+        "target": {
+          "type": "node",
+          "node_id": "N13"
+        },
+        "condition": {
+          "type": "llm",
+          "prompt": "The caller has said they have nothing else or wants to end the call."
+        }
+      },
+      {
+        "id": "e_N12_3",
+        "start_node_id": "N12",
+        "target": {
+          "type": "node",
+          "node_id": "N7"
+        },
+        "condition": {
+          "type": "llm",
+          "prompt": "The caller has asked to speak with a person, an agent or customer care, or has agreed to be connected to one."
+        }
+      }
+    ]
+  }
+}

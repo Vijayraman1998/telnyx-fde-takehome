@@ -30,3 +30,16 @@ Every code change in this repo is written by OpenCode using Telnyx-hosted models
   Accepted unchanged.
 - Run 3, Kimi-K3.1-Pro, follow-up "capture our responses too": hit the 25-minute cap with no edit. Deferred to the main
   build; responses are read from Telnyx's conversation messages for now.
+
+## 30 Nov 2026: Tasks 2-4 (service tools, push script, chat evals) and fixes
+All with `telnyx/moonshotai/Kimi-K3.1-Pro` unless noted. Prompts in `docs/opencode-prompts/task2..4-*.md`.
+- Task 2 (edge: seed, 8 MCP tools, DV, ServiceDesk actor, capture, tests): one run, 13 tests. Accepted.
+- Task 3 (`scripts/push-assistant.ts` parsing `assistant/prompts.md`): one run. Follow-up with `zai-org/GLM-5.3` fixed
+  MCP-server response parsing (`id` is top-level on POST/PUT). Accepted.
+- Task 4 (evals): first run failed on a mangled absolute path ("C:\Users Vijay"), second stopped after planning; finished
+  after one `--session` resume.
+- Fixes: tool `next` texts made step-neutral (GLM-5.3 made no edit; Kimi did); eval parsing of Telnyx tool results
+  (JSON array), judge errors no longer scored, Windows spawn, final-node re-check; real V-Guard product names from
+  `docs/products.md` (checked on vguard.in).
+- Pattern seen all day: OpenCode runs often end mid-task (exit 0, no edits). Workaround: `opencode run --session <id>`
+  resume loop until a file check passes.

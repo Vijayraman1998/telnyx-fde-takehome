@@ -1,0 +1,9 @@
+{
+  "name": "telnyx-fde-takehome",
+  "private": true,
+  "type": "module",
+  "devDependencies": {
+    "tsx": "^4.20.6",
+    "typescript": "^5.9.3"
+  }
+}

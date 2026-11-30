@@ -1,9 +1,9 @@
 import type { ActorNamespace, KvNamespace } from "@telnyx/edge-runtime";
-import type { Counter } from "./src/counter";
+import type { ServiceDesk } from "./src/desk";
 
 declare global {
   interface Env {
-    COUNTER: ActorNamespace<Counter>;
+    DESK: ActorNamespace<ServiceDesk>;
     KV: KvNamespace;
   }
 }
