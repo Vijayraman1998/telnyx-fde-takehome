@@ -1,5 +1,10 @@
 {
   "assistant_id": "assistant-c0489076-18fe-4b5d-8399-5dfffe6e176a",
   "mcp_server_id": "d3f74597-3b9e-4e7c-b1c7-327736597315",
-  "pushed_at": "2026-11-30T11:55:16.368Z"
+  "tool_ids": {
+    "create_complaint": "tool-043d34f7-79f4-4450-b624-e2287f993450",
+    "book_installation": "tool-d9a5bac6-cc23-4342-a2a8-e6e7eff8c267",
+    "request_human": "tool-7ec1be64-b52c-440d-b022-bbea4307381b"
+  },
+  "pushed_at": "2026-11-30T13:22:32.292Z"
 }

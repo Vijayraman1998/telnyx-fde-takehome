@@ -1,4 +1,5 @@
-import { TOOLS } from "./tools";
+import { callerMeta, executeTool } from "./run";
+import { READ_TOOLS } from "./tools";
 import { asObject, type JsonObject } from "./tools/common";
 import type { CallerMeta } from "./tools/types";
 
@@ -32,43 +33,8 @@ function rpcResult(id: RpcId, result: unknown): RpcReply {
   return { jsonrpc: "2.0", id, result };
 }
 
-function callerMeta(value: unknown): CallerMeta {
-  const meta = asObject(value);
-  return {
-    caller: typeof meta.caller === "string" && meta.caller.length > 0 ? meta.caller : null,
-    conv: typeof meta.conv === "string" && meta.conv.length > 0 ? meta.conv : "none",
-    node: typeof meta.node === "string" ? meta.node : null,
-  };
-}
-
 function toolContent(payload: JsonObject): { content: [{ type: "text"; text: string }] } {
   return { content: [{ type: "text", text: JSON.stringify(payload) }] };
-}
-
-async function executeTool(name: string, rawArgs: unknown, env: Env, meta: CallerMeta): Promise<{ result: unknown; payload: JsonObject; outcome: unknown }> {
-  const definition = TOOLS.find((tool) => tool.name === name);
-  if (!definition) {
-    const payload = { result: "error", next: "Use one of the available service tools with its required details." };
-    return { result: toolContent(payload), payload, outcome: "error" };
-  }
-
-  const parsed = definition.schema.safeParse(rawArgs);
-  let payload: JsonObject;
-  if (!parsed.success) {
-    payload = definition.validationError(rawArgs);
-  } else {
-    try {
-      payload = await definition.run(parsed.data, { env, meta });
-    } catch {
-      payload = definition.systemError(rawArgs);
-    }
-  }
-
-  return {
-    result: toolContent(payload),
-    payload,
-    outcome: payload[definition.resultField] ?? (name === "get_slots" && !("booking_result" in payload) ? "ok" : "error"),
-  };
 }
 
 async function handleRpcMessage(message: unknown, env: Env): Promise<RpcOutcome> {
@@ -107,13 +73,13 @@ async function handleRpcMessage(message: unknown, env: Env): Promise<RpcOutcome>
         meta,
         outcome: "ok",
         response: rpcResult(id, {
-          tools: TOOLS.map(({ name, description, inputSchema }) => ({ name, description, inputSchema })),
+          tools: READ_TOOLS.map(({ name, description, inputSchema }) => ({ name, description, inputSchema })),
         }),
       };
 
     case "tools/call": {
-      const call = await executeTool(tool ?? "", asObject(params.arguments), env, meta);
-      return { method, tool, meta, outcome: call.outcome, response: rpcResult(id, call.result) };
+      const call = await executeTool(tool ?? "", asObject(params.arguments), env, meta, "mcp");
+      return { method, tool, meta, outcome: call.outcome, response: rpcResult(id, toolContent(call.payload)) };
     }
 
     default:

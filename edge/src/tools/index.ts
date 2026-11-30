@@ -77,8 +77,10 @@ export const TOOLS: ToolDefinition[] = [
         area: { type: "string" },
         pincode: { type: "string", pattern: "^\\d{6}$" },
         charges_accepted: { type: "boolean" },
+        caller_confirmed: { type: "boolean" },
+        summary: { type: "string" },
       },
-      required: ["product", "problem", "charges_accepted"],
+      required: ["product", "problem", "charges_accepted", "caller_confirmed", "summary"],
       additionalProperties: false,
     },
     schema: complaintSchema,
@@ -106,8 +108,14 @@ export const TOOLS: ToolDefinition[] = [
     description: "Use only after the caller selects an installation slot and confirms the booking details. It atomically reserves the slot and returns the installation ticket.",
     inputSchema: {
       type: "object",
-      properties: { slot_id: { type: "string" }, product: { type: "string" }, model: { type: "string" } },
-      required: ["slot_id", "product"],
+      properties: {
+        slot_id: { type: "string" },
+        product: { type: "string" },
+        model: { type: "string" },
+        caller_confirmed: { type: "boolean" },
+        summary: { type: "string" },
+      },
+      required: ["slot_id", "product", "caller_confirmed", "summary"],
       additionalProperties: false,
     },
     schema: bookingSchema,
@@ -146,3 +154,13 @@ export const TOOLS: ToolDefinition[] = [
     systemError: humanSystemError,
   }),
 ];
+
+const READ_TOOL_NAMES = new Set([
+  "get_caller_profile",
+  "check_pincode",
+  "lookup_product",
+  "get_slots",
+  "get_ticket_status",
+]);
+
+export const READ_TOOLS = TOOLS.filter((tool) => READ_TOOL_NAMES.has(tool.name));

@@ -29,16 +29,6 @@
       "value_path": "safety_issue"
     },
     {
-      "tool_name": "create_complaint",
-      "name": "complaint_result",
-      "value_path": "complaint_result"
-    },
-    {
-      "tool_name": "book_installation",
-      "name": "booking_result",
-      "value_path": "booking_result"
-    },
-    {
       "tool_name": "get_ticket_status",
       "name": "ticket_result",
       "value_path": "ticket_result"
@@ -47,11 +37,6 @@
       "tool_name": "get_ticket_status",
       "name": "ticket_overdue",
       "value_path": "ticket_overdue"
-    },
-    {
-      "tool_name": "request_human",
-      "name": "human_route",
-      "value_path": "human_route"
     }
   ]
 }

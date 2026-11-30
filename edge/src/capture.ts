@@ -30,7 +30,7 @@ function redacted(value: unknown): unknown {
 
 export async function capture(
   env: Env,
-  kind: "dv" | "mcp",
+  kind: "dv" | "mcp" | "action",
   req: Request,
   body: unknown,
   response?: CaptureResponse,

@@ -9,8 +9,6 @@ import {
   findCustomerProduct,
   hasSafetyIssue,
   productNameSpoken,
-  retryState,
-  desk,
   SYSTEM_ERROR_NEXT,
   warrantyStatus,
   type JsonObject,
@@ -50,7 +48,6 @@ export async function lookupProduct(args: Args, context: ToolContext): Promise<J
   const catalog = onFile
     ? CATALOG.find((item) => item.type === onFile.type)
     : findCatalogProduct(args.product);
-  const type = onFile?.type ?? catalog?.type ?? args.product;
   const productSpoken = productNameSpoken(args.product, args.model, catalog, onFile);
   const purchaseMonth = args.purchase_month ?? onFile?.purchase_month;
   const model = catalog
@@ -67,13 +64,6 @@ export async function lookupProduct(args: Args, context: ToolContext): Promise<J
     : warranty === "expired"
       ? "warranty has expired"
       : "warranty is unknown";
-
-  await retryState(() => desk(context.env).saveLookup(context.meta.conv, {
-    product_type: type,
-    product_spoken: productSpoken,
-    warranty,
-    safety_issue: safety,
-  }));
 
   return {
     product_route: route,

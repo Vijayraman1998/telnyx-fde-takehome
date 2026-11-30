@@ -77,3 +77,12 @@ model improvises.
 - Tool results, ticket numbers, visit times and charges in replies matched tool results in every conversation.
 - No URLs, HTTP methods or endpoints appear in anything the model sees.
 - Server latency per tool: 1 ms to 0.8 s.
+
+## P9. First webhook action call carried an unfilled conversation id (found in the run 3 geyser chat)
+**Symptom.** `create_complaint` was blocked with `product_lookup_required` although `lookup_product` had run twice.
+**Evidence.** Our capture of that request (13:23:17) shows `"conv": "{{telnyx_conversation_id}}"` (the raw template)
+while `caller` and `node` in the same body were filled in. The next `create_complaint` (13:23:31) carried the real id
+and succeeded. Every MCP call carried the real id via `extra_meta`. Direct calls in any order and delay do not reproduce
+the block.
+**Root cause.** Telnyx did not fill `{{telnyx_conversation_id}}` in the webhook tool's `preset_body_fields` on that
+call; the server then used the template text as a new conversation with no progress. The guard behaved as designed.

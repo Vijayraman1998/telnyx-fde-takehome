@@ -1,12 +1,13 @@
 export { ServiceDesk } from "./desk";
 
+import { handleAction, type ActionLogDetails } from "./actions";
 import { capture } from "./capture";
 import { ADMIN_TOKEN } from "./config";
 import { buildDvResponse, dvCaller, dvConversation } from "./dv";
 import { handleMcp, type McpLogDetails } from "./mcp";
 import { asObject } from "./tools/common";
 
-type LogDetails = McpLogDetails;
+type LogDetails = McpLogDetails & ActionLogDetails;
 
 async function callerHash(caller: string | null | undefined): Promise<string | null> {
   if (!caller) return null;
@@ -16,7 +17,7 @@ async function callerHash(caller: string | null | undefined): Promise<string | n
 
 async function capturedResponse(
   env: Env,
-  kind: "dv" | "mcp",
+  kind: "dv" | "mcp" | "action",
   req: Request,
   rawBody: string,
   response: Response,
@@ -30,6 +31,13 @@ async function capturedResponse(
 }
 
 async function route(req: Request, env: Env, url: URL, details: LogDetails, startedAt: number): Promise<Response> {
+  const action = /^\/actions\/(create_complaint|book_installation|request_human)$/.exec(url.pathname);
+  if (req.method === "POST" && action) {
+    const rawBody = await req.clone().text();
+    const response = await handleAction(action[1] as "create_complaint" | "book_installation" | "request_human", req, env, details);
+    return capturedResponse(env, "action", req, rawBody, response, details, startedAt);
+  }
+
   switch (`${req.method} ${url.pathname}`) {
     case "GET /health":
       details.outcome = "ok";
@@ -148,6 +156,7 @@ export default {
         node: details.node ?? null,
         caller_hash: hashed,
         outcome: details.outcome ?? null,
+        guard: details.guard ?? null,
         latency_ms: Date.now() - startedAt,
         status,
       }));

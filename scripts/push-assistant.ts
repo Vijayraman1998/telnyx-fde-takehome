@@ -11,15 +11,62 @@ const PROMPTS_PATH = "assistant/prompts.md";
 const ASSISTANT_PATH = "assistant/assistant.json";
 const MCP_PATH = "assistant/mcp-server.json";
 const DEPLOYED_PATH = "assistant/deployed.json";
+const TOOLS_PATH = "assistant/tools.json";
+const DRY_RUN_ASSISTANT_ID = "__ASSISTANT_ID__";
 const DRY_RUN_MCP_ID = "__MCP_SERVER_ID__";
+
+const ACTION_TOOL_NAMES = ["create_complaint", "book_installation", "request_human"] as const;
+type ActionToolName = (typeof ACTION_TOOL_NAMES)[number];
+type ToolIds = Record<ActionToolName, string>;
+
+interface ActionToolSpec {
+  description: string;
+  properties: Record<string, { type: "string" | "boolean"; description?: string }>;
+  required: string[];
+  resultVariable: string;
+}
+
+const ACTION_TOOL_SPECS: Record<ActionToolName, ActionToolSpec> = {
+  create_complaint: {
+    description: "Register the complaint after the caller has confirmed your read-back of the product, problem and visit area.",
+    properties: {
+      product: { type: "string" },
+      problem: { type: "string" },
+      area: { type: "string" },
+      pincode: { type: "string" },
+      charges_accepted: { type: "boolean" },
+      caller_confirmed: { type: "boolean" },
+      summary: { type: "string", description: "the one-sentence read-back the caller said yes to" },
+    },
+    required: ["product", "problem", "charges_accepted", "caller_confirmed", "summary"],
+    resultVariable: "complaint_result",
+  },
+  book_installation: {
+    description: "Book the installation slot after the caller has confirmed your read-back of the product, slot and area.",
+    properties: {
+      slot_id: { type: "string" },
+      product: { type: "string" },
+      model: { type: "string" },
+      caller_confirmed: { type: "boolean" },
+      summary: { type: "string" },
+    },
+    required: ["slot_id", "product", "caller_confirmed", "summary"],
+    resultVariable: "booking_result",
+  },
+  request_human: {
+    description: "Connect the caller to a service executive or arrange a call back.",
+    properties: {
+      reason: { type: "string" },
+    },
+    required: ["reason"],
+    resultVariable: "human_route",
+  },
+};
 
 const STORE_FIELD_MAPPINGS = [
   { tool_name: "check_pincode", fields: ["pincode_serviceable", "customer_first_name"] },
   { tool_name: "lookup_product", fields: ["product_route", "safety_issue"] },
-  { tool_name: "create_complaint", fields: ["complaint_result"] },
-  { tool_name: "book_installation", fields: ["booking_result"] },
   { tool_name: "get_ticket_status", fields: ["ticket_result", "ticket_overdue"] },
-  { tool_name: "request_human", fields: ["human_route"] },
 ] as const;
 
 const DYNAMIC_VARIABLE_DEFAULTS = {
@@ -55,6 +102,7 @@ interface RawNode {
   nodeKind: NodeKind;
   title: string;
   mode?: "replace";
+  actions?: ActionToolName[];
   textBlocks: string[];
   edgeBlocks: EdgeBlock[];
 }
@@ -78,6 +126,8 @@ interface PromptNode {
   instructions: string;
   instructions_mode: "append" | "replace";
   position: Position;
+  shared_tool_ids?: string[];
+  tools_mode?: "append";
 }
 
 interface SpeakNode {
@@ -86,6 +136,8 @@ interface SpeakNode {
   name: string;
   message: string;
   position: Position;
+  shared_tool_ids?: string[];
+  tools_mode?: "append";
 }
 
 type FlowNode = PromptNode | SpeakNode;
@@ -135,7 +187,16 @@ interface ApiResource {
   name: string;
 }
 
-class ReportedApiError extends Error {}
+interface ApiToolResource {
+  id: string;
+  display_name: string;
+}
+
+class ReportedApiError extends Error {
+  constructor(readonly status: number) {
+    super("Telnyx API request failed");
+  }
+}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -183,17 +244,41 @@ function parseMarkdown(markdown: string): ParsedPrompts {
     }
 
     if (trimmed.startsWith("## ")) {
-      const header = trimmed.match(/^## (\S+) \[(prompt|speak)\] (.+?)(?: \| mode: (replace))?$/);
+      const header = trimmed.match(/^## (\S+) \[(prompt|speak)\] (.+)$/);
       if (!header) {
         throw new Error(`Invalid node header at ${PROMPTS_PATH}:${lineNumber}: ${trimmed}`);
       }
+
+      const [rawTitle, ...options] = header[3].split(" | ");
+      const title = rawTitle.trim();
+      let mode: "replace" | undefined;
+      let actions: ActionToolName[] | undefined;
+      for (const option of options) {
+        if (option === "mode: replace" && mode === undefined) {
+          mode = "replace";
+          continue;
+        }
+        if (option.startsWith("actions: ") && actions === undefined) {
+          const names = option.slice("actions: ".length).split(",").map((name) => name.trim());
+          if (names.every((name): name is ActionToolName => ACTION_TOOL_NAMES.some((toolName) => toolName === name))) {
+            actions = names;
+            continue;
+          }
+        }
+        throw new Error(`Invalid node header at ${PROMPTS_PATH}:${lineNumber}: ${trimmed}`);
+      }
+      if (!title) {
+        throw new Error(`Invalid node header at ${PROMPTS_PATH}:${lineNumber}: ${trimmed}`);
+      }
+
       current = {
         kind: "node",
         line: lineNumber,
         id: header[1],
         nodeKind: header[2] as NodeKind,
-        title: header[3].trim(),
-        mode: header[4] as "replace" | undefined,
+        title,
+        mode,
+        actions,
         textBlocks: [],
         edgeBlocks: [],
       };
@@ -309,7 +394,7 @@ function positionFor(id: string, index: number): Position {
   return { x: index * 320, y };
 }
 
-function buildFlow(parsed: ParsedPrompts): ParsedFlow {
+function buildFlow(parsed: ParsedPrompts, toolIds: ToolIds): ParsedFlow {
   const ids = new Set(parsed.rawNodes.map((node) => node.id));
   const nodes: FlowNode[] = [];
   const edges: FlowEdge[] = [];
@@ -320,6 +405,12 @@ function buildFlow(parsed: ParsedPrompts): ParsedFlow {
     }
 
     const position = positionFor(raw.id, index);
+    const actionFields = raw.actions
+      ? {
+          shared_tool_ids: raw.actions.map((name) => toolIds[name]),
+          tools_mode: "append" as const,
+        }
+      : {};
     if (raw.nodeKind === "prompt") {
       nodes.push({
         type: "prompt",
@@ -328,12 +419,13 @@ function buildFlow(parsed: ParsedPrompts): ParsedFlow {
         instructions: raw.textBlocks[0],
         instructions_mode: raw.mode === "replace" ? "replace" : "append",
         position,
+        ...actionFields,
       });
     } else {
       if (raw.mode) {
         throw new Error(`Speak node ${raw.id} cannot set instructions_mode`);
       }
-      nodes.push({ type: "speak", id: raw.id, name: raw.title, message: raw.textBlocks[0], position });
+      nodes.push({ type: "speak", id: raw.id, name: raw.title, message: raw.textBlocks[0], position, ...actionFields });
     }
 
     const specs = parseEdges(raw);
@@ -359,6 +451,49 @@ function buildFlow(parsed: ParsedPrompts): ParsedFlow {
   }
 
   return { instructions: parsed.instructions, nodes, edges, startNodeId: nodes[0].id };
+}
+
+function buildToolBody(name: ActionToolName) {
+  const spec = ACTION_TOOL_SPECS[name];
+  return {
+    type: "webhook",
+    display_name: name,
+    timeout_ms: 8000,
+    webhook: {
+      name,
+      description: spec.description,
+      url: `${EDGE}/actions/${name}`,
+      method: "POST",
+      body_parameters: {
+        type: "object",
+        properties: spec.properties,
+        required: spec.required,
+      },
+      preset_body_fields: {
+        conv: "{{telnyx_conversation_id}}",
+        caller: "{{telnyx_end_user_target}}",
+        node: "{{active_flow_node_id}}",
+      },
+      store_fields_as_variables: [
+        { name: spec.resultVariable, value_path: spec.resultVariable },
+      ],
+    },
+  };
+}
+
+function buildToolBodies(): Record<ActionToolName, ReturnType<typeof buildToolBody>> {
+  return Object.fromEntries(ACTION_TOOL_NAMES.map((name) => [name, buildToolBody(name)])) as Record<
+    ActionToolName,
+    ReturnType<typeof buildToolBody>
+  >;
+}
+
+function dryRunToolIds(): ToolIds {
+  return {
+    create_complaint: "__CREATE_COMPLAINT_TOOL_ID__",
+    book_installation: "__BOOK_INSTALLATION_TOOL_ID__",
+    request_human: "__REQUEST_HUMAN_TOOL_ID__",
+  };
 }
 
 function buildMcpBody() {
@@ -402,9 +537,10 @@ function edgeCounts(edges: FlowEdge[]): { expression: number; llm: number; defau
 
 function printSummary(assistantId: string, flow: ParsedFlow): void {
   const counts = edgeCounts(flow.edges);
+  const actionNodes = flow.nodes.filter((node) => node.shared_tool_ids !== undefined).length;
   console.log(
     `assistant=${assistantId} nodes=${flow.nodes.length} edges=${flow.edges.length} ` +
-      `expression=${counts.expression} llm=${counts.llm} default=${counts.default}`,
+      `expression=${counts.expression} llm=${counts.llm} default=${counts.default} actions=${actionNodes}`,
   );
 }
 
@@ -431,7 +567,7 @@ async function apiRequest(apiKey: string, method: string, path: string, body?: u
     const errors = isRecord(payload) && "errors" in payload ? payload.errors : payload;
     console.error(`${method} ${path} failed with HTTP ${response.status}`);
     console.error(`errors: ${JSON.stringify(errors, null, 2)}`);
-    throw new ReportedApiError("Telnyx API request failed");
+    throw new ReportedApiError(response.status);
   }
   return payload;
 }
@@ -448,6 +584,18 @@ function listResources(payload: unknown, path: string): ApiResource[] {
   });
 }
 
+function listTools(payload: unknown, path: string): ApiToolResource[] {
+  if (!isRecord(payload) || !Array.isArray(payload.data)) {
+    throw new Error(`Unexpected response from ${path}: expected a data array`);
+  }
+  return payload.data.map((item, index) => {
+    if (!isRecord(item) || typeof item.id !== "string" || typeof item.display_name !== "string") {
+      throw new Error(`Unexpected response from ${path}: invalid tool at data[${index}]`);
+    }
+    return { id: item.id, display_name: item.display_name };
+  });
+}
+
 function createdResourceId(payload: unknown, path: string): string {
   if (isRecord(payload)) {
     if (typeof payload.id === "string") {
@@ -458,6 +606,50 @@ function createdResourceId(payload: unknown, path: string): string {
     }
   }
   throw new Error(`Unexpected response from ${path}: expected id or data.id`);
+}
+
+async function pushTools(
+  apiKey: string,
+  bodies: ReturnType<typeof buildToolBodies>,
+): Promise<ToolIds> {
+  const listPath = "/ai/tools";
+  const existingTools = listTools(await apiRequest(apiKey, "GET", listPath), listPath);
+  const toolIds = {} as ToolIds;
+
+  for (const name of ACTION_TOOL_NAMES) {
+    const body = bodies[name];
+    const existing = existingTools.find((tool) => tool.display_name === name);
+    if (!existing) {
+      const payload = await apiRequest(apiKey, "POST", listPath, body);
+      toolIds[name] = createdResourceId(payload, listPath);
+      console.log(`${name}: created via POST ${listPath}`);
+      continue;
+    }
+
+    const path = `${listPath}/${existing.id}`;
+    try {
+      await apiRequest(apiKey, "PATCH", path, body);
+      toolIds[name] = existing.id;
+      console.log(`${name}: updated via PATCH ${path}`);
+    } catch (error: unknown) {
+      if (!(error instanceof ReportedApiError) || (error.status !== 404 && error.status !== 405)) {
+        throw error;
+      }
+      await apiRequest(apiKey, "DELETE", path);
+      const payload = await apiRequest(apiKey, "POST", listPath, body);
+      toolIds[name] = createdResourceId(payload, listPath);
+      console.log(`${name}: recreated via DELETE ${path} and POST ${listPath}`);
+    }
+  }
+
+  const probe = existingTools.find((tool) => tool.display_name === "probe_wh2");
+  if (probe) {
+    const path = `${listPath}/${probe.id}`;
+    await apiRequest(apiKey, "DELETE", path);
+    console.log(`probe_wh2: deleted via DELETE ${path}`);
+  }
+
+  return toolIds;
 }
 
 async function pushMcpServer(apiKey: string, body: ReturnType<typeof buildMcpBody>): Promise<string> {
@@ -487,11 +679,22 @@ async function main(): Promise<void> {
     throw new Error("Usage: npx tsx scripts/push-assistant.ts [--dry-run]");
   }
   const dryRun = args[0] === "--dry-run";
-  const flow = buildFlow(parseMarkdown(await readFile(PROMPTS_PATH, "utf8")));
+  const parsed = parseMarkdown(await readFile(PROMPTS_PATH, "utf8"));
+  const placeholderToolIds = dryRunToolIds();
+  const validatedFlow = buildFlow(parsed, placeholderToolIds);
+  const toolBodies = buildToolBodies();
+  await writeJson(TOOLS_PATH, toolBodies);
 
   if (dryRun) {
-    await writeJson(ASSISTANT_PATH, buildAssistantBody(flow, DRY_RUN_MCP_ID));
-    printSummary("dry-run", flow);
+    await writeJson(MCP_PATH, buildMcpBody());
+    await writeJson(ASSISTANT_PATH, buildAssistantBody(validatedFlow, DRY_RUN_MCP_ID));
+    await writeJson(DEPLOYED_PATH, {
+      assistant_id: DRY_RUN_ASSISTANT_ID,
+      mcp_server_id: DRY_RUN_MCP_ID,
+      tool_ids: placeholderToolIds,
+      pushed_at: new Date().toISOString(),
+    });
+    printSummary("dry-run", validatedFlow);
     return;
   }
 
@@ -500,12 +703,15 @@ async function main(): Promise<void> {
     throw new Error("TELNYX_API_KEY is required (load .env before running this script)");
   }
 
+  const toolIds = await pushTools(apiKey, toolBodies);
+  const flow = buildFlow(parsed, toolIds);
   const mcpBody = buildMcpBody();
   const mcpServerId = await pushMcpServer(apiKey, mcpBody);
   const assistantId = await pushAssistant(apiKey, buildAssistantBody(flow, mcpServerId));
   await writeJson(DEPLOYED_PATH, {
     assistant_id: assistantId,
     mcp_server_id: mcpServerId,
+    tool_ids: toolIds,
     pushed_at: new Date().toISOString(),
   });
   printSummary(assistantId, flow);

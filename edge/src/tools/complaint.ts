@@ -20,6 +20,8 @@ export const complaintSchema = z.object({
   area: z.string().min(1).optional(),
   pincode: z.string().regex(/^\d{6}$/).optional(),
   charges_accepted: z.boolean(),
+  caller_confirmed: z.boolean(),
+  summary: z.string(),
 }).strict();
 type Args = z.infer<typeof complaintSchema>;
 

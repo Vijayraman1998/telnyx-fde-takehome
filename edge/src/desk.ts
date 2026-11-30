@@ -1,28 +1,26 @@
 import { StatefulActor } from "@telnyx/edge-runtime";
 import { TICKETS, type ProductRef, type Ticket } from "./seed";
+import { applyToolResult, emptyProgress, type Progress } from "./steps";
+import type { JsonObject } from "./tools/common";
 import { complaintWindow, installationSlots, type InstallationSlot } from "./tools/schedule";
 
-export interface LookupSession {
-  product_type: string;
-  product_spoken: string;
-  warranty: "active" | "expired" | "unknown";
-  safety_issue: boolean;
-}
-
-export interface SessionState {
-  last_lookup?: LookupSession;
-  charges_accepted: boolean;
-}
+const SESSION_TTL_MS = 2 * 60 * 60 * 1000;
 
 interface CaptureEntry {
   sequence: number;
   record: object;
 }
 
+interface ConversationTicket {
+  conv_id: string;
+  updated_at: string;
+}
+
 interface StoredState {
   tickets: Ticket[];
   slots: Record<string, number>;
-  sessions: Record<string, SessionState>;
+  sessions: Record<string, Progress>;
+  ticket_conversations: Record<string, ConversationTicket>;
   captures: Record<string, CaptureEntry[]>;
   capture_sequence: number;
 }
@@ -47,6 +45,7 @@ export interface CreateComplaintResult {
 export interface BookInstallationInput {
   slot_id: string;
   phone: string;
+  conv_id?: string;
   product: ProductRef;
 }
 
@@ -57,7 +56,22 @@ export interface BookInstallationResult {
 }
 
 function emptyState(): StoredState {
-  return { tickets: [], slots: {}, sessions: {}, captures: {}, capture_sequence: 0 };
+  return { tickets: [], slots: {}, sessions: {}, ticket_conversations: {}, captures: {}, capture_sequence: 0 };
+}
+
+function conversationTicket(state: StoredState, conv_id: string | undefined, type: Ticket["type"]): Ticket | null {
+  if (!conv_id) return null;
+  const ticket = [...state.tickets, ...TICKETS].find((candidate) => {
+    const link = state.ticket_conversations[candidate.id];
+    if (!link || link.conv_id !== conv_id || candidate.type !== type) return false;
+    const updatedAt = Date.parse(link.updated_at);
+    return Number.isFinite(updatedAt) && Date.now() - updatedAt < SESSION_TTL_MS;
+  });
+  return ticket ? { ...ticket, product: { ...ticket.product }, visit_window: { ...ticket.visit_window } } : null;
+}
+
+function rememberConversationTicket(state: StoredState, ticket_id: string, conv_id: string | undefined): void {
+  if (conv_id) state.ticket_conversations[ticket_id] = { conv_id, updated_at: new Date().toISOString() };
 }
 
 function openComplaint(ticket: Ticket): boolean {
@@ -85,6 +99,9 @@ export class ServiceDesk extends StatefulActor {
       tickets: Array.isArray(stored?.tickets) ? stored.tickets : [],
       slots: stored?.slots && typeof stored.slots === "object" ? stored.slots : {},
       sessions: stored?.sessions && typeof stored.sessions === "object" ? stored.sessions : {},
+      ticket_conversations: stored?.ticket_conversations && typeof stored.ticket_conversations === "object"
+        ? stored.ticket_conversations
+        : {},
       captures: stored?.captures && typeof stored.captures === "object" ? stored.captures : {},
       capture_sequence: typeof stored?.capture_sequence === "number" ? stored.capture_sequence : 0,
     };
@@ -145,25 +162,64 @@ export class ServiceDesk extends StatefulActor {
     });
   }
 
-  async session(conv_id: string): Promise<SessionState> {
+  async session(conv_id: string): Promise<Progress> {
     const state = await this._state();
-    const session = state.sessions[conv_id] ?? { charges_accepted: false };
+    const session = state.sessions[conv_id || "none"];
+    const updatedAt = session ? Date.parse(session.updated_at) : Number.NaN;
+    if (!session || !Number.isFinite(updatedAt) || Date.now() - updatedAt >= SESSION_TTL_MS) {
+      return emptyProgress();
+    }
     return {
-      charges_accepted: session.charges_accepted,
-      ...(session.last_lookup ? { last_lookup: { ...session.last_lookup } } : {}),
+      ...emptyProgress(session.updated_at),
+      ...session,
+      product: session.product ? { ...session.product } : null,
+      slots_offered: [...(session.slots_offered ?? [])],
+      complaint: session.complaint ? { ...session.complaint } : null,
+      booking: session.booking ? { ...session.booking } : null,
     };
   }
 
-  async saveLookup(conv_id: string, lookup: LookupSession): Promise<SessionState> {
+  async saveProgress(conv_id: string, progress: Progress, toolName?: string, result?: JsonObject): Promise<Progress> {
     return this._atomic(async () => {
       const state = await this._state();
-      const current = state.sessions[conv_id] ?? { charges_accepted: false };
-      state.sessions[conv_id] = { ...current, last_lookup: { ...lookup } };
-      await this.ctx.storage.put("service-desk", state);
-      return {
-        charges_accepted: state.sessions[conv_id].charges_accepted,
-        last_lookup: { ...lookup },
+      const now = Date.now();
+      for (const [conversation, session] of Object.entries(state.sessions)) {
+        const updatedAt = Date.parse(session.updated_at);
+        if (!Number.isFinite(updatedAt) || now - updatedAt >= SESSION_TTL_MS) {
+          delete state.sessions[conversation];
+        }
+      }
+      for (const [ticketId, link] of Object.entries(state.ticket_conversations)) {
+        const updatedAt = Date.parse(link.updated_at);
+        if (!Number.isFinite(updatedAt) || now - updatedAt >= SESSION_TTL_MS) {
+          delete state.ticket_conversations[ticketId];
+        }
+      }
+
+      const conversation = conv_id || "none";
+      const current = state.sessions[conversation];
+      const base = current && toolName && result
+        ? {
+            ...emptyProgress(current.updated_at),
+            ...current,
+            product: current.product ? { ...current.product } : null,
+            slots_offered: [...(current.slots_offered ?? [])],
+            complaint: current.complaint ? { ...current.complaint } : null,
+            booking: current.booking ? { ...current.booking } : null,
+          }
+        : progress;
+      const updated = toolName && result ? applyToolResult(base, toolName, result) : base;
+      const saved: Progress = {
+        ...updated,
+        product: updated.product ? { ...updated.product } : null,
+        slots_offered: [...updated.slots_offered],
+        complaint: updated.complaint ? { ...updated.complaint } : null,
+        booking: updated.booking ? { ...updated.booking } : null,
+        updated_at: new Date(now).toISOString(),
       };
+      state.sessions[conversation] = saved;
+      await this.ctx.storage.put("service-desk", state);
+      return saved;
     });
   }
 
@@ -191,16 +247,21 @@ export class ServiceDesk extends StatefulActor {
   async createComplaint(input: CreateComplaintInput): Promise<CreateComplaintResult> {
     return this._atomic(async () => {
       const state = await this._state();
-      const session = state.sessions[input.conv_id] ?? { charges_accepted: false };
-      state.sessions[input.conv_id] = { ...session, charges_accepted: input.charges_accepted };
-      const priority = input.problem_has_safety_issue ||
-        (session.last_lookup?.product_type === input.product.type && session.last_lookup.safety_issue === true);
+      const priority = input.problem_has_safety_issue;
+      const existing = conversationTicket(state, input.conv_id, "complaint");
+      if (existing) {
+        rememberConversationTicket(state, existing.id, input.conv_id);
+        await this.ctx.storage.put("service-desk", state);
+        return { result: "created" as const, ticket: existing, priority: /^Priority/i.test(existing.status) };
+      }
+
       const allTickets = [...TICKETS, ...state.tickets];
       const duplicate = allTickets.find((ticket) =>
         ticket.phone === input.phone && openComplaint(ticket) && ticket.product.type === input.product.type,
       );
 
       if (duplicate) {
+        rememberConversationTicket(state, duplicate.id, input.conv_id);
         await this.ctx.storage.put("service-desk", state);
         return { result: "duplicate" as const, ticket: { ...duplicate }, priority };
       }
@@ -215,16 +276,33 @@ export class ServiceDesk extends StatefulActor {
         phone: input.phone,
       };
       state.tickets.push(ticket);
+      rememberConversationTicket(state, ticket.id, input.conv_id);
       await this.ctx.storage.put("service-desk", state);
       return { result: "created" as const, ticket: { ...ticket }, priority };
     });
   }
 
   async bookInstallation(input: BookInstallationInput): Promise<BookInstallationResult> {
+    const existing = await this._atomic(async () => {
+      const state = await this._state();
+      const ticket = conversationTicket(state, input.conv_id, "installation");
+      if (!ticket) return null;
+      rememberConversationTicket(state, ticket.id, input.conv_id);
+      await this.ctx.storage.put("service-desk", state);
+      return { ok: true as const, ticket, other_slots: [] };
+    });
+    if (existing) return existing;
+
     const taken = await this.takeSlot(input.slot_id);
     if (!taken.ok) {
       return this._atomic(async () => {
         const state = await this._state();
+        const existingConcurrent = conversationTicket(state, input.conv_id, "installation");
+        if (existingConcurrent) {
+          rememberConversationTicket(state, existingConcurrent.id, input.conv_id);
+          await this.ctx.storage.put("service-desk", state);
+          return { ok: true as const, ticket: existingConcurrent, other_slots: [] };
+        }
         const free = this._freeSlots(state);
         await this.ctx.storage.put("service-desk", state);
         return { ok: false, ticket: null, other_slots: free.map((slot) => ({ ...slot })) };
@@ -246,6 +324,7 @@ export class ServiceDesk extends StatefulActor {
         phone: input.phone,
       };
       state.tickets.push(ticket);
+      rememberConversationTicket(state, ticket.id, input.conv_id);
       const otherSlots = current.filter((slot) => (state.slots[slot.slot_id] ?? 0) > 0);
       await this.ctx.storage.put("service-desk", state);
       return { ok: true, ticket: { ...ticket }, other_slots: otherSlots.map((slot) => ({ ...slot })) };

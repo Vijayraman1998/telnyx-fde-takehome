@@ -7,7 +7,7 @@ import { handleMcp } from "../src/mcp";
 
 type Payload = Record<string, any>;
 
-function fakeEnvironment(): { env: Env; actor: ServiceDesk; kv: Map<string, string> } {
+function fakeEnvironment(): { env: Env; actor: ServiceDesk; kv: Map<string, string>; storage: Map<string, unknown> } {
   const actorStorage = new Map<string, unknown>();
   const actor = new ServiceDesk({
     storage: {
@@ -24,8 +24,10 @@ function fakeEnvironment(): { env: Env; actor: ServiceDesk; kv: Map<string, stri
       delete: async (key: string) => { kv.delete(key); },
     },
   } as unknown as Env;
-  return { env, actor, kv };
+  return { env, actor, kv, storage: actorStorage };
 }
+
+type ActionName = "create_complaint" | "book_installation" | "request_human";
 
 async function callTool(
   env: Env,
@@ -52,6 +54,37 @@ async function callTool(
   assert.equal(envelope.result.content.length, 1);
   assert.equal(envelope.result.content[0].type, "text");
   return JSON.parse(envelope.result.content[0].text) as Payload;
+}
+
+async function actionResponse(
+  env: Env,
+  name: ActionName,
+  args: Payload = {},
+  caller = "+919800000001",
+  conv: string | null = "test-conversation",
+): Promise<Response> {
+  return worker.fetch(new Request(`http://localhost/actions/${name}`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      ...args,
+      caller,
+      ...(conv === null ? {} : { conv }),
+      node: name === "create_complaint" ? "N4e" : name === "book_installation" ? "N5b" : "N7",
+    }),
+  }), env);
+}
+
+async function callAction(
+  env: Env,
+  name: ActionName,
+  args: Payload = {},
+  caller = "+919800000001",
+  conv: string | null = "test-conversation",
+): Promise<Payload> {
+  const response = await actionResponse(env, name, args, caller, conv);
+  assert.equal(response.status, 200);
+  return await response.json() as Payload;
 }
 
 test("known caller profile includes active and expired products", async () => {
@@ -162,14 +195,26 @@ test("a sparking fan routes to safety_active", async () => {
 
 test("an open complaint for the same caller and product is a duplicate", async () => {
   const { env } = fakeEnvironment();
-  const result = await callTool(env, "create_complaint", {
+  await callTool(env, "lookup_product", {
     product: "stabilizer",
     problem: "The output voltage is unstable",
-    charges_accepted: false,
   }, "+919800000003");
+  const args = {
+    product: "stabilizer",
+    problem: "The output voltage is unstable",
+    charges_accepted: true,
+    caller_confirmed: true,
+    summary: "The stabiliser output voltage is unstable; send a technician to the address on file.",
+  };
+  const result = await callAction(env, "create_complaint", args, "+919800000003");
   assert.equal(result.complaint_result, "duplicate");
   assert.equal(result.ticket_id, "VG-482915");
   assert.equal(result.ticket_spoken, "V G, four eight two, nine one five");
+  assert.equal(result.next_step, "wrap_up");
+
+  const repeated = await callAction(env, "create_complaint", args, "+919800000003");
+  assert.equal(repeated.complaint_result, "created");
+  assert.equal(repeated.ticket_id, result.ticket_id);
 });
 
 test("takeSlot is atomic and the second take of the same slot fails", async () => {
@@ -180,6 +225,83 @@ test("takeSlot is atomic and the second take of the same slot fails", async () =
   assert.deepEqual(attempts, [{ ok: true }, { ok: false }]);
   assert.deepEqual(await actor.takeSlot(slots[0].slot_id), { ok: false });
   assert.equal((await actor.slots()).some((slot) => slot.slot_id === slots[0].slot_id), false);
+});
+
+test("each tool execution reads and writes conversation progress exactly once", async () => {
+  const { env, actor } = fakeEnvironment();
+  const read = actor.session.bind(actor);
+  const write = actor.saveProgress.bind(actor);
+  let reads = 0;
+  let writes = 0;
+  actor.session = async (conv) => {
+    reads += 1;
+    return read(conv);
+  };
+  actor.saveProgress = async (conv, progress, toolName, result) => {
+    writes += 1;
+    return write(conv, progress, toolName, result);
+  };
+
+  const result = await callTool(env, "get_caller_profile");
+  assert.equal(result.next_step, "ask_need");
+  assert.equal(reads, 1);
+  assert.equal(writes, 1);
+  assert.equal((await actor.session("test-conversation")).caller, "known");
+});
+
+test("conversation sessions expire after two hours and stale sessions are purged on write", async () => {
+  const { actor, storage } = fakeEnvironment();
+  const initial = await actor.session("old");
+  await actor.saveProgress("old", { ...initial, caller: "known", first_name: "Priya" });
+  const stored = storage.get("service-desk") as { sessions: Record<string, { updated_at: string }> };
+  stored.sessions.old.updated_at = new Date(Date.now() - 2 * 60 * 60 * 1000 - 1).toISOString();
+
+  const expired = await actor.session("old");
+  assert.equal(expired.caller, "unknown");
+  assert.equal(expired.first_name, "");
+
+  await actor.saveProgress("fresh", { ...expired, caller: "new", first_name: "Asha" });
+  assert.equal(stored.sessions.old, undefined);
+  assert.equal((await actor.session("fresh")).first_name, "Asha");
+});
+
+test("a session read failure does not replace existing progress with an empty session", async () => {
+  const { env, actor } = fakeEnvironment();
+  const initial = await actor.session("test-conversation");
+  await actor.saveProgress("test-conversation", { ...initial, caller: "known", first_name: "Priya" });
+  const read = actor.session.bind(actor);
+  const write = actor.saveProgress.bind(actor);
+  let failRead = true;
+  let writes = 0;
+  actor.session = async (conv) => {
+    if (failRead) {
+      failRead = false;
+      throw new Error("temporary storage read failure");
+    }
+    return read(conv);
+  };
+  actor.saveProgress = async (conv, progress, toolName, result) => {
+    writes += 1;
+    return write(conv, progress, toolName, result);
+  };
+
+  const response = await worker.fetch(new Request("http://localhost/mcp", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      jsonrpc: "2.0",
+      id: 1,
+      method: "tools/call",
+      params: {
+        name: "get_caller_profile",
+        arguments: {},
+        _meta: { caller: "+919800000001", conv: "test-conversation", node: "N2" },
+      },
+    }),
+  }), env);
+  assert.equal(response.status, 500);
+  assert.equal(writes, 0);
+  assert.equal((await actor.session("test-conversation")).first_name, "Priya");
 });
 
 test("another caller's ticket and a nonexistent ticket are indistinguishable", async () => {
@@ -198,6 +320,394 @@ test("the seeded overdue ticket is returned with its overdue flag", async () => 
   assert.equal(result.ticket_overdue, "true");
   assert.equal(result.tickets[0].ticket_spoken, "V G, four eight two, nine one five");
   assert.match(result.tickets[0].status_spoken, /overdue/);
+});
+
+test("MCP lists only the five read tools and rejects scoped actions", async () => {
+  const { env } = fakeEnvironment();
+  const response = await handleMcp(new Request("http://localhost/mcp", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list", params: {} }),
+  }), env);
+  const envelope = await response.json() as Payload;
+  assert.deepEqual(envelope.result.tools.map((tool: Payload) => tool.name), [
+    "get_caller_profile",
+    "check_pincode",
+    "lookup_product",
+    "get_slots",
+    "get_ticket_status",
+  ]);
+
+  for (const name of ["create_complaint", "book_installation", "request_human"] as const) {
+    const result = await callTool(env, name);
+    assert.equal(result.result, "error");
+    assert.match(result.next, /not available in this step/);
+    assert.equal(typeof result.next_step, "string");
+  }
+});
+
+test("create_complaint blocks before a product lookup, then creates and repeats idempotently", async () => {
+  const { env, actor } = fakeEnvironment();
+  const caller = "+919800000002";
+  const args = {
+    product: "geyser",
+    problem: "It is not heating",
+    area: "Koramangala",
+    pincode: "560034",
+    charges_accepted: true,
+    caller_confirmed: true,
+    summary: "The geyser is not heating; send a technician to Koramangala.",
+  };
+
+  const blocked = await callAction(env, "create_complaint", args, caller);
+  assert.equal(blocked.complaint_result, "blocked");
+  assert.equal(blocked.reason, "product_lookup_required");
+  assert.equal(blocked.next_step, "identify_product");
+  assert.match(blocked.next, /Look up the product/);
+
+  const lookup = await callTool(env, "lookup_product", {
+    product: "geyser",
+    problem: "It is not heating",
+    purchase_month: new Date().toISOString().slice(0, 7),
+  }, caller);
+  assert.equal(lookup.next_step, "confirm_and_register");
+
+  const created = await callAction(env, "create_complaint", args, caller);
+  assert.equal(created.complaint_result, "created");
+  assert.equal(created.next_step, "wrap_up");
+  assert.ok(created.ticket_id);
+  assert.ok(created.ticket_spoken);
+  assert.ok(created.visit_spoken);
+  assert.match(created.next, /Confirm that the complaint is registered/);
+
+  const repeated = await callAction(env, "create_complaint", args, caller);
+  assert.equal(repeated.complaint_result, "created");
+  assert.equal(repeated.ticket_id, created.ticket_id);
+
+  const progress = await actor.session("test-conversation");
+  assert.equal(progress.product?.product_spoken, lookup.product_spoken);
+  assert.equal(progress.complaint?.ticket_id, created.ticket_id);
+  assert.equal(progress.pincode_ok, false);
+});
+
+test("create_complaint charge guard passes only after charge acceptance", async () => {
+  const { env } = fakeEnvironment();
+  const caller = "+919800000002";
+  await callTool(env, "lookup_product", {
+    product: "geyser",
+    problem: "It is not heating",
+    purchase_month: "2020-01",
+  }, caller);
+  const args = {
+    product: "geyser",
+    problem: "It is not heating",
+    charges_accepted: false,
+    caller_confirmed: true,
+    summary: "The expired-warranty geyser is not heating; send a technician to the supplied area.",
+  };
+
+  const blocked = await callAction(env, "create_complaint", args, caller);
+  assert.equal(blocked.complaint_result, "blocked");
+  assert.equal(blocked.reason, "charges_not_accepted");
+  assert.equal(blocked.next_step, "explain_charges");
+  assert.match(blocked.next, /Explain the visit charge/);
+
+  const created = await callAction(env, "create_complaint", { ...args, charges_accepted: true }, caller);
+  assert.equal(created.complaint_result, "created");
+});
+
+test("create_complaint requires both a clear confirmation and a non-empty summary", async () => {
+  const { env } = fakeEnvironment();
+  const caller = "+919800000002";
+  await callTool(env, "lookup_product", {
+    product: "geyser",
+    problem: "It is not heating",
+    purchase_month: new Date().toISOString().slice(0, 7),
+  }, caller);
+  const args = {
+    product: "geyser",
+    problem: "It is not heating",
+    charges_accepted: true,
+    caller_confirmed: false,
+    summary: "",
+  };
+
+  const unconfirmed = await callAction(env, "create_complaint", args, caller);
+  assert.equal(unconfirmed.complaint_result, "blocked");
+  assert.equal(unconfirmed.reason, "caller_confirmation_required");
+  assert.equal(unconfirmed.next_step, "confirm_and_register");
+
+  const blank = await callAction(env, "create_complaint", {
+    ...args,
+    caller_confirmed: true,
+    summary: "   ",
+  }, caller);
+  assert.equal(blank.complaint_result, "blocked");
+  assert.equal(blank.reason, "caller_confirmation_required");
+
+  const created = await callAction(env, "create_complaint", {
+    ...args,
+    caller_confirmed: true,
+    summary: "The geyser is not heating; send a technician to the supplied area.",
+  }, caller);
+  assert.equal(created.complaint_result, "created");
+});
+
+test("action guards and idempotency run before strict schema validation", async () => {
+  const { env } = fakeEnvironment();
+  const caller = "+919800000002";
+
+  const noProduct = await callAction(env, "create_complaint", {}, caller);
+  assert.equal(noProduct.complaint_result, "blocked");
+  assert.equal(noProduct.reason, "product_lookup_required");
+
+  await callTool(env, "lookup_product", {
+    product: "geyser",
+    problem: "It is not heating",
+    purchase_month: "2020-01",
+  }, caller);
+  const core = { product: "geyser", problem: "It is not heating" };
+
+  const missingCharge = await callAction(env, "create_complaint", core, caller);
+  assert.equal(missingCharge.complaint_result, "blocked");
+  assert.equal(missingCharge.reason, "charges_not_accepted");
+  assert.equal(missingCharge.next_step, "explain_charges");
+
+  const missingConfirmation = await callAction(env, "create_complaint", {
+    ...core,
+    charges_accepted: true,
+  }, caller);
+  assert.equal(missingConfirmation.complaint_result, "blocked");
+  assert.equal(missingConfirmation.reason, "caller_confirmation_required");
+
+  const wrongTypes = await callAction(env, "create_complaint", {
+    ...core,
+    charges_accepted: true,
+    caller_confirmed: "yes",
+    summary: null,
+  }, caller);
+  assert.equal(wrongTypes.complaint_result, "blocked");
+  assert.equal(wrongTypes.reason, "caller_confirmation_required");
+
+  const created = await callAction(env, "create_complaint", {
+    ...core,
+    charges_accepted: true,
+    caller_confirmed: true,
+    summary: "The geyser is not heating; send a technician to the supplied area.",
+  }, caller);
+  assert.equal(created.complaint_result, "created");
+
+  const complaintRepeat = await callAction(env, "create_complaint", {}, caller);
+  assert.equal(complaintRepeat.complaint_result, "created");
+  assert.equal(complaintRepeat.ticket_id, created.ticket_id);
+
+  const unoffered = await callAction(env, "book_installation", {}, caller);
+  assert.equal(unoffered.booking_result, "blocked");
+  assert.equal(unoffered.reason, "slot_not_offered");
+
+  const slotResult = await callTool(env, "get_slots", {}, caller);
+  const bookingCore = { slot_id: slotResult.slots[0].slot_id as string, product: "geyser" };
+  const missingBookingConfirmation = await callAction(env, "book_installation", bookingCore, caller);
+  assert.equal(missingBookingConfirmation.booking_result, "blocked");
+  assert.equal(missingBookingConfirmation.reason, "caller_confirmation_required");
+
+  const booked = await callAction(env, "book_installation", {
+    ...bookingCore,
+    caller_confirmed: true,
+    summary: "Install the geyser in the selected slot at the supplied area.",
+  }, caller);
+  assert.equal(booked.booking_result, "booked");
+
+  const bookingRepeat = await callAction(env, "book_installation", {}, caller);
+  assert.equal(bookingRepeat.booking_result, "booked");
+  assert.equal(bookingRepeat.ticket_id, booked.ticket_id);
+});
+
+test("concurrent complaint and booking retries return one conversation ticket of each type", async () => {
+  const { env, actor } = fakeEnvironment();
+  const caller = "+919800000002";
+  await callTool(env, "lookup_product", {
+    product: "geyser",
+    problem: "It is not heating",
+    purchase_month: new Date().toISOString().slice(0, 7),
+  }, caller);
+  const complaintArgs = {
+    product: "geyser",
+    problem: "It is not heating",
+    charges_accepted: true,
+    caller_confirmed: true,
+    summary: "The geyser is not heating; send a technician to the supplied area.",
+  };
+
+  const complaints = await Promise.all([
+    callAction(env, "create_complaint", complaintArgs, caller),
+    callAction(env, "create_complaint", complaintArgs, caller),
+  ]);
+  assert.deepEqual(complaints.map((result) => result.complaint_result), ["created", "created"]);
+  assert.equal(complaints[0].ticket_id, complaints[1].ticket_id);
+  assert.equal((await actor.session("test-conversation")).complaint?.ticket_id, complaints[0].ticket_id);
+
+  const slotResult = await callTool(env, "get_slots", {}, caller);
+  const bookingArgs = {
+    slot_id: slotResult.slots[0].slot_id as string,
+    product: "geyser",
+    caller_confirmed: true,
+    summary: "Install the geyser in the selected slot at the supplied area.",
+  };
+  const bookings = await Promise.all([
+    callAction(env, "book_installation", bookingArgs, caller),
+    callAction(env, "book_installation", bookingArgs, caller),
+  ]);
+  assert.deepEqual(bookings.map((result) => result.booking_result), ["booked", "booked"]);
+  assert.equal(bookings[0].ticket_id, bookings[1].ticket_id);
+
+  const tickets = await actor.tickets(caller);
+  assert.equal(tickets.filter((ticket) => ticket.type === "complaint").length, 1);
+  assert.equal(tickets.filter((ticket) => ticket.type === "installation").length, 1);
+  assert.equal((await actor.session("test-conversation")).booking?.ticket_id, bookings[0].ticket_id);
+});
+
+test("action retries recover their tickets after an interrupted progress write", async () => {
+  const { env, actor } = fakeEnvironment();
+  const caller = "+919800000002";
+  const write = actor.saveProgress.bind(actor);
+  let failNextWrite = false;
+  actor.saveProgress = async (conv, progress, toolName, result) => {
+    if (failNextWrite) {
+      failNextWrite = false;
+      throw new Error("interrupted progress write");
+    }
+    return write(conv, progress, toolName, result);
+  };
+
+  await callTool(env, "lookup_product", {
+    product: "geyser",
+    problem: "It is not heating",
+    purchase_month: new Date().toISOString().slice(0, 7),
+  }, caller);
+  const complaintArgs = {
+    product: "geyser",
+    problem: "It is not heating",
+    charges_accepted: true,
+    caller_confirmed: true,
+    summary: "The geyser is not heating; send a technician to the supplied area.",
+  };
+  failNextWrite = true;
+  const interruptedComplaint = await actionResponse(env, "create_complaint", complaintArgs, caller);
+  assert.equal(interruptedComplaint.status, 500);
+
+  const complaint = await callAction(env, "create_complaint", complaintArgs, caller);
+  assert.equal(complaint.complaint_result, "created");
+  assert.ok(complaint.ticket_id);
+
+  const slotResult = await callTool(env, "get_slots", {}, caller);
+  const bookingArgs = {
+    slot_id: slotResult.slots[0].slot_id as string,
+    product: "geyser",
+    caller_confirmed: true,
+    summary: "Install the geyser in the selected slot at the supplied area.",
+  };
+  failNextWrite = true;
+  const interruptedBooking = await actionResponse(env, "book_installation", bookingArgs, caller);
+  assert.equal(interruptedBooking.status, 500);
+
+  const booking = await callAction(env, "book_installation", bookingArgs, caller);
+  assert.equal(booking.booking_result, "booked");
+  assert.ok(booking.ticket_id);
+  const tickets = await actor.tickets(caller);
+  assert.equal(tickets.filter((ticket) => ticket.type === "complaint").length, 1);
+  assert.equal(tickets.filter((ticket) => ticket.type === "installation").length, 1);
+});
+
+test("book_installation guards offered slots and confirmation, then repeats the same booking", async () => {
+  const { env, actor } = fakeEnvironment();
+  const caller = "+919800000002";
+  const args = {
+    slot_id: "not-offered",
+    product: "geyser",
+    caller_confirmed: true,
+    summary: "Install the geyser in the selected slot at the supplied area.",
+  };
+
+  const unoffered = await callAction(env, "book_installation", args, caller);
+  assert.equal(unoffered.booking_result, "blocked");
+  assert.equal(unoffered.reason, "slot_not_offered");
+  assert.equal(unoffered.next_step, "offer_slots");
+
+  const slotResult = await callTool(env, "get_slots", { pincode: "560034" }, caller);
+  assert.equal(slotResult.next_step, "confirm_and_book");
+  const slot_id = slotResult.slots[0].slot_id as string;
+  const confirmedArgs = { ...args, slot_id };
+
+  const unconfirmed = await callAction(env, "book_installation", {
+    ...confirmedArgs,
+    caller_confirmed: false,
+  }, caller);
+  assert.equal(unconfirmed.booking_result, "blocked");
+  assert.equal(unconfirmed.reason, "caller_confirmation_required");
+  assert.equal(unconfirmed.next_step, "confirm_and_book");
+
+  const blank = await callAction(env, "book_installation", { ...confirmedArgs, summary: "" }, caller);
+  assert.equal(blank.booking_result, "blocked");
+  assert.equal(blank.reason, "caller_confirmation_required");
+
+  const booked = await callAction(env, "book_installation", confirmedArgs, caller);
+  assert.equal(booked.booking_result, "booked");
+  assert.equal(booked.next_step, "wrap_up");
+  assert.ok(booked.ticket_id);
+  assert.ok(booked.ticket_spoken);
+  assert.ok(booked.visit_spoken);
+  assert.match(booked.next, /Confirm the installation booking/);
+
+  const repeated = await callAction(env, "book_installation", confirmedArgs, caller);
+  assert.equal(repeated.booking_result, "booked");
+  assert.equal(repeated.ticket_id, booked.ticket_id);
+  assert.equal((await actor.session("test-conversation")).booking?.ticket_id, booked.ticket_id);
+});
+
+test("a contended slot requires a fresh get_slots result before another booking attempt", async () => {
+  const { env, actor } = fakeEnvironment();
+  const caller = "+919800000002";
+  const firstOffer = await callTool(env, "get_slots", {}, caller);
+  const selected = firstOffer.slots[0].slot_id as string;
+  assert.deepEqual(await actor.takeSlot(selected), { ok: true });
+
+  const args = {
+    slot_id: selected,
+    product: "geyser",
+    caller_confirmed: true,
+    summary: "Install the geyser in the selected slot at the supplied area.",
+  };
+  const contended = await callAction(env, "book_installation", args, caller);
+  assert.equal(contended.booking_result, "slot_taken");
+  assert.equal(contended.next_step, "offer_slots");
+  assert.match(contended.next, /call get_slots again/);
+
+  const refreshed = await callTool(env, "get_slots", {}, caller);
+  const replacement = refreshed.slots[0].slot_id as string;
+  assert.notEqual(replacement, selected);
+  assert.equal((await actor.session("test-conversation")).slots_offered.includes(replacement), true);
+
+  const booked = await callAction(env, "book_installation", { ...args, slot_id: replacement }, caller);
+  assert.equal(booked.booking_result, "booked");
+});
+
+test("request_human has no guard, uses the none conversation with a warning, and is captured", async () => {
+  const { env, actor } = fakeEnvironment();
+  const result = await callAction(env, "request_human", { reason: "The caller needs help in another language" }, "+919800000002", null);
+  assert.equal(result.human_route, "callback");
+  assert.equal(result.warning, "no conversation id");
+  assert.equal(result.next_step, "wrap_up");
+  assert.match(result.next, /within four working hours/);
+  assert.equal((await actor.session("none")).human_route, "callback");
+
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  const records = await actor.getCaptures("none", 10) as Payload[];
+  const actionCapture = records.find((record) => record.kind === "action");
+  assert.ok(actionCapture);
+  assert.equal(actionCapture.path, "/actions/request_human");
+  assert.equal(actionCapture.response.status, 200);
+  assert.equal(actionCapture.response.body.warning, "no conversation id");
 });
 
 test("capture writes redacted records to the actor without using debug KV keys", async () => {

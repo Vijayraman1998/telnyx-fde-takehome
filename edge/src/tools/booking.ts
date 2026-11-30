@@ -18,6 +18,8 @@ export const bookingSchema = z.object({
   slot_id: z.string().min(1),
   product: z.string().min(1),
   model: z.string().min(1).optional(),
+  caller_confirmed: z.boolean(),
+  summary: z.string(),
 }).strict();
 type Args = z.infer<typeof bookingSchema>;
 
@@ -48,6 +50,7 @@ export async function bookInstallation(args: Args, context: ToolContext): Promis
   const outcome = await retryState(() => desk(context.env).bookInstallation({
     slot_id: args.slot_id,
     phone: context.meta.caller ?? "",
+    conv_id: context.meta.conv,
     product,
   }));
 

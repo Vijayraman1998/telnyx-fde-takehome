@@ -1,0 +1,139 @@
+{
+  "create_complaint": {
+    "type": "webhook",
+    "display_name": "create_complaint",
+    "timeout_ms": 8000,
+    "webhook": {
+      "name": "create_complaint",
+      "description": "Register the complaint after the caller has confirmed your read-back of the product, problem and visit area.",
+      "url": "https://vguard-service-5b4caf94-e.telnyxcompute.com/actions/create_complaint",
+      "method": "POST",
+      "body_parameters": {
+        "type": "object",
+        "properties": {
+          "product": {
+            "type": "string"
+          },
+          "problem": {
+            "type": "string"
+          },
+          "area": {
+            "type": "string"
+          },
+          "pincode": {
+            "type": "string"
+          },
+          "charges_accepted": {
+            "type": "boolean"
+          },
+          "caller_confirmed": {
+            "type": "boolean"
+          },
+          "summary": {
+            "type": "string",
+            "description": "the one-sentence read-back the caller said yes to"
+          }
+        },
+        "required": [
+          "product",
+          "problem",
+          "charges_accepted",
+          "caller_confirmed",
+          "summary"
+        ]
+      },
+      "preset_body_fields": {
+        "conv": "{{telnyx_conversation_id}}",
+        "caller": "{{telnyx_end_user_target}}",
+        "node": "{{active_flow_node_id}}"
+      },
+      "store_fields_as_variables": [
+        {
+          "name": "complaint_result",
+          "value_path": "complaint_result"
+        }
+      ]
+    }
+  },
+  "book_installation": {
+    "type": "webhook",
+    "display_name": "book_installation",
+    "timeout_ms": 8000,
+    "webhook": {
+      "name": "book_installation",
+      "description": "Book the installation slot after the caller has confirmed your read-back of the product, slot and area.",
+      "url": "https://vguard-service-5b4caf94-e.telnyxcompute.com/actions/book_installation",
+      "method": "POST",
+      "body_parameters": {
+        "type": "object",
+        "properties": {
+          "slot_id": {
+            "type": "string"
+          },
+          "product": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "caller_confirmed": {
+            "type": "boolean"
+          },
+          "summary": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "slot_id",
+          "product",
+          "caller_confirmed",
+          "summary"
+        ]
+      },
+      "preset_body_fields": {
+        "conv": "{{telnyx_conversation_id}}",
+        "caller": "{{telnyx_end_user_target}}",
+        "node": "{{active_flow_node_id}}"
+      },
+      "store_fields_as_variables": [
+        {
+          "name": "booking_result",
+          "value_path": "booking_result"
+        }
+      ]
+    }
+  },
+  "request_human": {
+    "type": "webhook",
+    "display_name": "request_human",
+    "timeout_ms": 8000,
+    "webhook": {
+      "name": "request_human",
+      "description": "Connect the caller to a service executive or arrange a call back.",
+      "url": "https://vguard-service-5b4caf94-e.telnyxcompute.com/actions/request_human",
+      "method": "POST",
+      "body_parameters": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ]
+      },
+      "preset_body_fields": {
+        "conv": "{{telnyx_conversation_id}}",
+        "caller": "{{telnyx_end_user_target}}",
+        "node": "{{active_flow_node_id}}"
+      },
+      "store_fields_as_variables": [
+        {
+          "name": "human_route",
+          "value_path": "human_route"
+        }
+      ]
+    }
+  }
+}
