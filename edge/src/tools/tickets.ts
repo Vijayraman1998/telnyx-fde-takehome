@@ -74,7 +74,7 @@ export async function getTicketStatus(args: Args, context: ToolContext): Promise
     tickets: tickets.map(spokenTicket),
     ticket_overdue: overdue ? "true" : "false",
     next: overdue
-      ? "Apologise that the ticket is overdue, give the returned status and visit window if one is supplied, then say the call is logged and someone from the service team will get back to them."
+      ? "Apologise that the ticket is overdue and give the returned status and the visit window if one is supplied. Then call log_call with reason_type overdue_ticket and a one-line reason, and follow its next field."
       : "Give the caller the returned ticket status and, if one is supplied, the visit window in plain spoken language, then ask if they need anything else.",
   };
 }

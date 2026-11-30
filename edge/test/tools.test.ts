@@ -857,12 +857,13 @@ test("log_call permanently stores every reason type and returns its exact next i
   assert.equal(actionCapture?.path, "/actions/log_call");
 });
 
-test("overdue status says the service team will get back without promising a person or time", async () => {
+test("overdue status instructs the model to log the call without claiming it is logged", async () => {
   const { env } = fakeEnvironment();
   const status = await callTool(env, "get_ticket_status", {}, "+919800000003");
   assert.equal(status.ticket_overdue, "true");
   assert.equal(status.next_step, "log_and_close");
-  assert.match(status.next, /call is logged and someone from the service team will get back to them/);
+  assert.match(status.next, /call log_call/);
+  assert.doesNotMatch(status.next, /the call is logged/);
 });
 
 test("every tool next string exercised in this suite avoids removed language", () => {
