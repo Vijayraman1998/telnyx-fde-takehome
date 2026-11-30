@@ -2,30 +2,28 @@
   "id": "installation-duplicate",
   "intent": "installation",
   "caller_phone": "+919800000004",
-  "persona": "You are Meera, a real Indian caller on the phone from Chennai. Give short spoken replies of one or two sentences. Answer only what is asked and reveal facts only when asked. Say goodbye when your goal is done or the assistant says goodbye; then output only <END>.",
-  "goal": "You forgot you already booked an installation for your new V-Guard Prime 1250 inverter. Ask to book its installation. If the assistant says one is already booked, accept that, and finish after hearing the details.",
+  "persona": "You are Meera, a real Indian caller on the phone from Chennai. Give short spoken replies of one or two sentences, sometimes using mild Hinglish words naturally. Answer only what is asked and reveal facts only when asked. Say goodbye when your goal is done or the assistant says goodbye; then output only <END>.",
+  "goal": "You forgot you already have an installation for your V-Guard Prime 1250 inverter. Ask to get it installed. If told one already exists, accept and finish.",
   "facts_caller_knows": {
     "name": "Meera",
+    "visit_address": "yes, the address on file in Anna Nagar",
     "product": "V-Guard Prime 1250 inverter",
-    "purchased": "last month",
-    "area": "home address on file, Anna Nagar",
-    "pincode": "600040",
-    "slot_preference": "Take the first available slot offered."
+    "bought_from": "a store",
+    "purchase_date": "last month",
+    "whatsapp": "yes"
   },
-  "max_turns": 14,
+  "max_turns": 24,
   "expect": {
     "tools_called": [
       {
-        "name": "get_slots",
+        "name": "register_installation",
         "outcome": {
-          "field": "booking_result",
+          "field": "installation_result",
           "equals": "duplicate"
         }
       }
     ],
-    "tools_not_called": [
-      "book_installation"
-    ],
+    "tools_not_called": [],
     "final_node": "N13",
     "must_confirm_before": []
   }

@@ -1,95 +1,101 @@
 import { z } from "zod";
-import { ticketSpoken, visitSpoken } from "../spoken";
+import { PRODUCT_TYPES, PURCHASE_CHANNELS } from "../seed";
+import { ticketSpoken } from "../spoken";
 import {
   customerFor,
   desk,
   findCatalogProduct,
   findCustomerProduct,
   installationDuplicateResult,
-  normalise,
   productNameSpoken,
   retryState,
   SYSTEM_ERROR_NEXT,
   type JsonObject,
 } from "./common";
-import { spokenSlots } from "./slots";
 import type { ToolContext } from "./types";
 
-export const bookingSchema = z.object({
-  slot_id: z.string().min(1),
+export const installationSchema = z.object({
+  product_type: z.enum(PRODUCT_TYPES),
   product: z.string().min(1),
   model: z.string().min(1).optional(),
+  purchase_channel: z.enum(PURCHASE_CHANNELS),
+  purchase_date: z.string().min(1).optional(),
+  whatsapp: z.boolean(),
   area: z.string().min(1),
   pincode: z.string().regex(/^\d{6}$/).optional(),
   pincode_unknown: z.boolean().optional(),
-  caller_confirmed: z.boolean(),
-  summary: z.string(),
-}).strict().refine((args) => args.pincode !== undefined || args.pincode_unknown === true, {
-  message: "pincode is required unless pincode_unknown is true",
-  path: ["pincode"],
-});
-type Args = z.infer<typeof bookingSchema>;
+}).strict()
+  .refine((args) => args.purchase_channel === "online" || args.purchase_date !== undefined, {
+    message: "purchase_date is required unless purchase_channel is online",
+    path: ["purchase_date"],
+  })
+  .refine((args) => args.pincode !== undefined || args.pincode_unknown === true, {
+    message: "pincode is required unless pincode_unknown is true",
+    path: ["pincode"],
+  });
+type Args = z.infer<typeof installationSchema>;
 
-function errorResult(args: unknown, next: string): JsonObject {
-  void args;
+function errorResult(next: string): JsonObject {
   return {
-    booking_result: "error",
+    installation_result: "error",
     ticket_id: "",
     ticket_spoken: "",
-    visit_spoken: "",
-    other_slots: [],
     address_to_confirm: "false",
     next,
   };
 }
 
-export const bookingValidationError = (args: unknown): JsonObject =>
-  errorResult(args, "Collect the product and the identifier of the installation slot the caller selected, then retry book_installation.");
-export const bookingSystemError = (args: unknown): JsonObject => errorResult(args, SYSTEM_ERROR_NEXT);
+export const installationValidationError = (): JsonObject =>
+  errorResult("Collect the catalog product type, product, purchase place, WhatsApp answer and visit address, with the purchase date unless bought online and either the six-digit pincode or pincode_unknown true, then retry register_installation.");
+export const installationSystemError = (): JsonObject => errorResult(SYSTEM_ERROR_NEXT);
 
-export async function bookInstallation(args: Args, context: ToolContext): Promise<JsonObject> {
-  const customer = customerFor(context.meta.caller);
-  const onFile = findCustomerProduct(args.product, customer);
-  const catalog = onFile ? findCatalogProduct(onFile.type) : findCatalogProduct(args.product);
-  const product = {
-    type: onFile?.type ?? catalog?.type ?? normalise(args.product),
-    name_spoken: productNameSpoken(args.product, args.model, catalog, onFile),
-  };
-  const outcome = await retryState(() => desk(context.env).bookInstallation({
-    slot_id: args.slot_id,
-    phone: context.meta.caller ?? "",
-    conv_id: context.meta.conv,
-    product,
-    area: args.area,
-    pincode: args.pincode ?? "",
-    pincode_unknown: args.pincode_unknown,
-  }));
-  const addressToConfirm = outcome.ticket?.address_to_confirm === true;
-
-  if (outcome.duplicate && outcome.ticket) {
+export async function registerInstallation(args: Args, context: ToolContext): Promise<JsonObject> {
+  if (args.purchase_channel === "online") {
     return {
-      ...installationDuplicateResult(outcome.ticket),
-      other_slots: [],
-      address_to_confirm: addressToConfirm ? "true" : "false",
+      installation_result: "online_order",
+      ticket_id: "",
+      ticket_spoken: "",
+      address_to_confirm: "false",
+      next: "Tell the caller a technician will visit them for their online order, then close the call politely.",
     };
   }
 
+  const customer = customerFor(context.meta.caller);
+  const matchedOnFile = findCustomerProduct(args.product, customer);
+  const onFile = matchedOnFile?.type === args.product_type ? matchedOnFile : undefined;
+  const catalog = findCatalogProduct(args.product_type);
+  const product = {
+    type: args.product_type,
+    name_spoken: productNameSpoken(args.product, args.model, catalog, onFile),
+  };
+  const outcome = await retryState(() => desk(context.env).registerInstallation({
+    phone: context.meta.caller ?? "",
+    conv_id: context.meta.conv,
+    product,
+    purchase_channel: args.purchase_channel,
+    purchase_date: args.purchase_date ?? "",
+    whatsapp: args.whatsapp,
+    area: args.area,
+    pincode: args.pincode_unknown === true ? "111111" : args.pincode ?? customer?.pincode ?? "",
+    pincode_unknown: args.pincode_unknown,
+  }));
+
+  if (outcome.result === "duplicate" && outcome.ticket) {
+    return {
+      ...installationDuplicateResult(outcome.ticket),
+      address_to_confirm: outcome.ticket.address_to_confirm === true ? "true" : "false",
+    };
+  }
+  if (!outcome.ticket) throw new Error("The actor did not return an installation ticket");
+  const addressToConfirm = outcome.ticket.address_to_confirm === true;
+
   return {
-    booking_result: outcome.ok ? "booked" : "slot_taken",
-    ticket_id: outcome.ticket?.id ?? "",
-    ticket_spoken: outcome.ticket ? ticketSpoken(outcome.ticket.id) : "",
-    visit_spoken: outcome.ticket
-      ? visitSpoken(outcome.ticket.visit_window.start, outcome.ticket.visit_window.end)
-      : "",
-    other_slots: spokenSlots(outcome.other_slots),
+    installation_result: "registered",
+    ticket_id: outcome.ticket.id,
+    ticket_spoken: ticketSpoken(outcome.ticket.id),
     address_to_confirm: addressToConfirm ? "true" : "false",
-    next: outcome.ok
-      ? "Confirm the installation booking, give the ticket number and visit window using the supplied spoken forms, and tell the caller that an SMS with the ticket number will be sent to the number they are calling from at the end of the call, where they can change the visit timing if needed. Then ask if they need anything else." +
-        (addressToConfirm
-          ? " Also tell the caller that someone from the service team will call them before the visit to confirm the exact location."
-          : "")
-      : outcome.other_slots.length > 0
-        ? "Explain that the selected slot was just taken and offer the other available slots using their spoken forms."
-        : "Explain that the selected slot and the other installation slots are no longer available, then offer to log the call so someone gets back to the caller.",
+    next: "Tell the caller the installation is registered and give the ticket number using its spoken form" +
+      (addressToConfirm ? ", and that someone from the service team will call to confirm the exact location" : "") +
+      ". Then ask if they need anything else.",
   };
 }

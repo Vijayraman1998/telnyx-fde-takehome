@@ -1,16 +1,15 @@
-import type { JsonObject } from "./tools/common";
+import type { PurchaseChannel } from "./seed";
+import type { JsonObject, WarrantyStatus } from "./tools/common";
 
 export type NextStep =
   | "identify_caller"
   | "ask_need"
   | "identify_product"
-  | "safety_warning"
-  | "explain_charges"
-  | "confirm_and_register"
   | "installation_details"
-  | "confirm_place"
-  | "offer_slots"
-  | "confirm_and_book"
+  | "ask_purchase_place"
+  | "ask_whatsapp"
+  | "register_installation"
+  | "online_order_close"
   | "give_status"
   | "log_and_close"
   | "wrap_up";
@@ -24,17 +23,16 @@ export type ProductRoute =
   | "safety_unknown";
 
 export interface ProductProgress {
+  product_type: string;
   product_spoken: string;
   route: ProductRoute;
   safety: boolean;
-  warranty: "active" | "expired" | "unknown";
-  visit_charge_spoken: string;
+  warranty: WarrantyStatus;
 }
 
 export interface TicketProgress {
   ticket_id: string;
   ticket_spoken: string;
-  visit_spoken: string;
 }
 
 export interface Progress {
@@ -45,10 +43,11 @@ export interface Progress {
   area_spoken: string;
   product: ProductProgress | null;
   current_request: "none" | "complaint" | "installation";
-  slots_offered: string[];
+  purchase_channel: PurchaseChannel | null;
+  whatsapp: boolean | null;
   complaint: TicketProgress | null;
-  booking: TicketProgress | null;
-  human_route: null | "logged";
+  installation: TicketProgress | null;
+  call_logged: boolean;
   logged_reason: string;
   updated_at: string;
 }
@@ -66,6 +65,8 @@ const PRODUCT_ROUTES = new Set<ProductRoute>([
   "safety_expired",
   "safety_unknown",
 ]);
+const PURCHASE_CHANNELS = new Set<PurchaseChannel>(["online", "store", "canteen"]);
+const WARRANTIES = new Set<WarrantyStatus>(["active", "expired", "unknown"]);
 
 export function emptyProgress(updated_at = new Date().toISOString()): Progress {
   return {
@@ -76,10 +77,11 @@ export function emptyProgress(updated_at = new Date().toISOString()): Progress {
     area_spoken: "",
     product: null,
     current_request: "none",
-    slots_offered: [],
+    purchase_channel: null,
+    whatsapp: null,
     complaint: null,
-    booking: null,
-    human_route: null,
+    installation: null,
+    call_logged: false,
     logged_reason: "",
     updated_at,
   };
@@ -89,23 +91,36 @@ function text(value: unknown): string {
   return typeof value === "string" ? value : "";
 }
 
+function argsObject(rawArgs: unknown): JsonObject {
+  return typeof rawArgs === "object" && rawArgs !== null && !Array.isArray(rawArgs)
+    ? rawArgs as JsonObject
+    : {};
+}
+
 function ticketProgress(result: JsonObject): TicketProgress | null {
   const ticket_id = text(result.ticket_id);
   if (!ticket_id) return null;
-  return {
-    ticket_id,
-    ticket_spoken: text(result.ticket_spoken),
-    visit_spoken: text(result.visit_spoken),
-  };
+  return { ticket_id, ticket_spoken: text(result.ticket_spoken) };
 }
 
-export function applyToolResult(progress: Progress, toolName: string, result: JsonObject, rawArgs?: unknown): Progress {
+function keepPurchaseDetails(progress: Progress, rawArgs: unknown): void {
+  const args = argsObject(rawArgs);
+  const channel = text(args.purchase_channel) as PurchaseChannel;
+  if (PURCHASE_CHANNELS.has(channel)) progress.purchase_channel = channel;
+  if (typeof args.whatsapp === "boolean") progress.whatsapp = args.whatsapp;
+}
+
+export function applyToolResult(
+  progress: Progress,
+  toolName: string,
+  result: JsonObject,
+  rawArgs?: unknown,
+): Progress {
   const next: Progress = {
     ...progress,
     product: progress.product ? { ...progress.product } : null,
-    slots_offered: [...progress.slots_offered],
     complaint: progress.complaint ? { ...progress.complaint } : null,
-    booking: progress.booking ? { ...progress.booking } : null,
+    installation: progress.installation ? { ...progress.installation } : null,
   };
 
   switch (toolName) {
@@ -119,10 +134,7 @@ export function applyToolResult(progress: Progress, toolName: string, result: Js
     case "check_pincode":
       if (result.pincode_serviceable === "true" || result.pincode_serviceable === "false") {
         next.pincode_ok = result.pincode_serviceable === "true";
-        const args = typeof rawArgs === "object" && rawArgs !== null && !Array.isArray(rawArgs)
-          ? rawArgs as JsonObject
-          : {};
-        next.checked_pincode = next.pincode_ok ? text(args.pincode) : "";
+        next.checked_pincode = next.pincode_ok ? text(argsObject(rawArgs).pincode) : "";
         next.area_spoken = text(result.area_spoken);
         if (text(result.customer_first_name)) next.first_name = text(result.customer_first_name);
       }
@@ -132,50 +144,43 @@ export function applyToolResult(progress: Progress, toolName: string, result: Js
       next.current_request = "complaint";
       const route = text(result.product_route) as ProductRoute;
       if (PRODUCT_ROUTES.has(route)) {
+        const routeWarranty = route.replace("safety_", "") as WarrantyStatus;
+        const returnedWarranty = text(result.warranty_status) as WarrantyStatus;
         next.product = {
+          product_type: text(argsObject(rawArgs).product_type),
           product_spoken: text(result.product_spoken),
           route,
           safety: result.safety_issue === "true",
-          warranty: route.replace("safety_", "") as ProductProgress["warranty"],
-          visit_charge_spoken: text(result.visit_charge_spoken),
+          warranty: WARRANTIES.has(returnedWarranty) ? returnedWarranty : routeWarranty,
         };
       }
       break;
     }
 
-    case "get_slots":
-      next.current_request = "installation";
-      if (Array.isArray(result.slots) && result.booking_result !== "error") {
-        next.slots_offered = result.slots.flatMap((slot) => {
-          const slotId = typeof slot === "object" && slot !== null && !Array.isArray(slot)
-            ? text((slot as JsonObject).slot_id)
-            : "";
-          return slotId ? [slotId] : [];
-        });
-      }
-      break;
-
     case "create_complaint":
+      next.current_request = "complaint";
+      keepPurchaseDetails(next, rawArgs);
       if (result.complaint_result === "created" || result.complaint_result === "duplicate") {
         next.complaint = ticketProgress(result) ?? next.complaint;
         next.current_request = "none";
       }
       break;
 
-    case "book_installation":
-      if (result.booking_result === "booked") {
-        next.booking = ticketProgress(result) ?? next.booking;
+    case "register_installation":
+      next.current_request = "installation";
+      keepPurchaseDetails(next, rawArgs);
+      if (result.installation_result === "registered" || result.installation_result === "duplicate") {
+        next.installation = ticketProgress(result) ?? next.installation;
+        next.current_request = "none";
+      } else if (result.installation_result === "online_order") {
         next.current_request = "none";
       }
       break;
 
-    case "request_human":
-      if (result.human_route === "logged") {
-        next.human_route = "logged";
-        const args = typeof rawArgs === "object" && rawArgs !== null && !Array.isArray(rawArgs)
-          ? rawArgs as JsonObject
-          : {};
-        next.logged_reason = text(args.reason);
+    case "log_call":
+      if (result.call_logged === "true") {
+        next.call_logged = true;
+        next.logged_reason = text(argsObject(rawArgs).reason);
       }
       break;
   }
@@ -197,14 +202,17 @@ function systemFailure(result: JsonObject): boolean {
 
 function fallbackStep(progress: Progress): NextStep {
   if (progress.current_request === "installation") {
-    return progress.slots_offered.length > 0 ? "confirm_and_book" : "offer_slots";
+    if (!progress.purchase_channel) return "ask_purchase_place";
+    if (progress.purchase_channel === "online") return "online_order_close";
+    if (progress.whatsapp === null) return "ask_whatsapp";
+    return "register_installation";
   }
   if (progress.current_request === "complaint") {
     if (!progress.product) return "identify_product";
-    if (progress.product.safety) return "safety_warning";
-    return progress.product.warranty === "active" ? "confirm_and_register" : "explain_charges";
+    if (!progress.purchase_channel) return "ask_purchase_place";
+    return "ask_whatsapp";
   }
-  if (progress.complaint || progress.booking || progress.human_route) return "wrap_up";
+  if (progress.complaint || progress.installation || progress.call_logged) return "wrap_up";
   if (progress.pincode_ok || progress.caller !== "unknown") return "ask_need";
   return "identify_caller";
 }
@@ -234,20 +242,17 @@ export function nextStep(progress: Progress, toolName: string, result: JsonObjec
           "Explain that the pincode is not covered and a visit cannot be booked, then ask if the caller needs anything else.",
         ));
       }
-      if (result.pincode_serviceable === "true" && progress.current_request === "complaint") {
-        return guidance(
-          "confirm_and_register",
-          "Confirm where the technician should visit, sum up the product, problem and area, and wait for a clear yes.",
-        );
-      }
-      if (result.pincode_serviceable === "true" && progress.current_request === "installation") {
-        return guidance(
-          "offer_slots",
-          "Tell the caller the area is covered, then call get_slots with visit_place_confirmed true and the product.",
-        );
+      if (result.pincode_serviceable === "true" && progress.current_request === "none") {
+        return guidance("ask_need", suppliedInstruction(
+          result,
+          "Tell the caller the area is covered and ask how you can help.",
+        ));
       }
       if (result.pincode_serviceable === "true") {
-        return guidance("ask_need", suppliedInstruction(result, "Tell the caller the area is covered and ask how you can help."));
+        return guidance(fallbackStep(progress), suppliedInstruction(
+          result,
+          "Tell the caller the area is covered and carry on with their request.",
+        ));
       }
       return guidance(fallbackStep(progress), suppliedInstruction(
         result,
@@ -255,22 +260,10 @@ export function nextStep(progress: Progress, toolName: string, result: JsonObjec
       ));
 
     case "lookup_product":
-      if (text(result.product_route).startsWith("safety_")) {
-        return guidance(
-          "safety_warning",
-          "Tell the caller, in your own words, to switch the product off at the wall socket and not touch it until a technician has checked it. Then explain the visit charge if there is one, and confirm the visit area before registering the complaint.",
-        );
-      }
-      if (result.product_route === "active") {
-        return guidance(
-          "confirm_and_register",
-          "Tell the caller the visit is covered by warranty, confirm where the technician should visit, sum up product, problem and area, and wait for a clear yes.",
-        );
-      }
-      if (result.product_route === "expired" || result.product_route === "unknown") {
-        return guidance("explain_charges", suppliedInstruction(
+      if (PRODUCT_ROUTES.has(text(result.product_route) as ProductRoute)) {
+        return guidance("ask_purchase_place", suppliedInstruction(
           result,
-          "Explain the warranty status and visit charge, then ask whether the caller wants to proceed.",
+          "Ask where they bought the product: online, from a store or from a canteen.",
         ));
       }
       return guidance("identify_product", suppliedInstruction(
@@ -278,109 +271,67 @@ export function nextStep(progress: Progress, toolName: string, result: JsonObjec
         "Collect the product and the caller's description of the problem, then retry the product lookup.",
       ));
 
-    case "get_slots":
-      if (result.booking_result === "duplicate") {
-        return guidance("wrap_up", suppliedInstruction(result, "Tell the caller about the existing installation and ask if they need anything else."));
-      }
-      if (result.booking_result === "place_not_confirmed") {
-        return guidance("confirm_place", suppliedInstruction(
-          result,
-          "Ask where the technician should visit before offering installation slots.",
-        ));
-      }
-      if (Array.isArray(result.slots) && result.slots.length > 0 && result.booking_result !== "error") {
-        return guidance("confirm_and_book", suppliedInstruction(
-          result,
-          "Offer up to three slots, ask which one the caller prefers, then confirm the booking details and wait for a clear yes.",
-        ));
-      }
-      return guidance(result.booking_result === "error" ? "installation_details" : "log_and_close", suppliedInstruction(
-        result,
-        "Collect valid installation details and retry the slot lookup.",
-      ));
-
     case "create_complaint":
-      if (result.complaint_result === "blocked") {
-        if (result.reason === "product_lookup_required") {
-          return guidance("identify_product", "Look up the product and its problem before registering the complaint.");
-        }
-        if (result.reason === "charges_not_accepted") {
-          return guidance("explain_charges", "Explain the visit charge and ask whether the caller accepts it before registering the complaint.");
-        }
-        return guidance("confirm_and_register", "Read the product, problem and visit details back to the caller and wait for a clear yes before registering the complaint.");
+      if (result.complaint_result === "blocked" && result.reason === "product_lookup_required") {
+        return guidance("identify_product", "Look up this product and its problem before registering the complaint.");
       }
       if (result.complaint_result === "created" || result.complaint_result === "duplicate") {
         return guidance("wrap_up", suppliedInstruction(
           result,
-          "Give the complaint ticket number and visit window, then ask if the caller needs anything else.",
+          "Give the complaint ticket number and charge note, then ask if the caller needs anything else.",
         ));
       }
-      return guidance(progress.product ? "confirm_and_register" : "identify_product", suppliedInstruction(
+      return guidance(progress.product ? "ask_whatsapp" : "identify_product", suppliedInstruction(
         result,
-        "Collect and confirm the complaint details before retrying registration.",
+        "Collect the remaining complaint details before retrying registration.",
       ));
 
-    case "book_installation":
-      if (result.booking_result === "duplicate") {
-        return guidance("wrap_up", suppliedInstruction(result, "Tell the caller about the existing installation and ask if they need anything else."));
-      }
-      if (result.booking_result === "pincode_not_checked") {
-        return guidance("confirm_place", suppliedInstruction(
+    case "register_installation":
+      if (result.installation_result === "online_order") {
+        return guidance("online_order_close", suppliedInstruction(
           result,
-          "Read the visit pincode back digit by digit and call check_pincode before booking.",
+          "Tell the caller a technician will visit for the online order, then close the call politely.",
         ));
       }
-      if (result.booking_result === "blocked") {
-        if (result.reason === "slot_not_offered") {
-          return guidance("offer_slots", "Call get_slots and offer the returned slots before asking the caller to choose one.");
-        }
-        return guidance("confirm_and_book", "Read the selected product, slot and visit details back to the caller and wait for a clear yes before booking.");
-      }
-      if (result.booking_result === "booked") {
+      if (result.installation_result === "registered" || result.installation_result === "duplicate") {
         return guidance("wrap_up", suppliedInstruction(
           result,
-          "Give the installation ticket number and visit window, then ask if the caller needs anything else.",
+          "Give the installation ticket number, then ask if the caller needs anything else.",
         ));
       }
-      if (result.booking_result === "slot_taken" && Array.isArray(result.other_slots) && result.other_slots.length > 0) {
-        return guidance(
-          "offer_slots",
-          "Explain that the selected slot was just taken, call get_slots again, and offer only the newly returned slots before asking the caller to choose and confirm one.",
-        );
-      }
-      if (result.booking_result === "slot_taken") {
-        return guidance("log_and_close", suppliedInstruction(
+      if (result.reason === "pincode_not_checked") {
+        return guidance("installation_details", suppliedInstruction(
           result,
-          "Explain that no installation slots are available and offer to log the call so someone gets back to the caller.",
+          "Read the visit pincode back digit by digit and call check_pincode before registering the installation.",
         ));
       }
-      return guidance(progress.slots_offered.length > 0 ? "confirm_and_book" : "offer_slots", suppliedInstruction(
+      return guidance(fallbackStep(progress), suppliedInstruction(
         result,
-        "Offer an available slot and collect confirmation before retrying the booking.",
+        "Collect the remaining installation details before retrying registration.",
       ));
 
     case "get_ticket_status":
       if (result.ticket_overdue === "true") {
         return guidance("log_and_close", suppliedInstruction(
           result,
-          "Apologise that the ticket is overdue, give the returned status and visit window, and tell the caller you will log the call so someone gets back to them.",
+          "Apologise that the ticket is overdue, give the returned status, then say the call is logged and someone from the service team will get back to them.",
         ));
       }
       return guidance("give_status", suppliedInstruction(
         result,
-        "Give the caller the returned ticket status and visit window, then ask if they need anything else.",
+        "Give the caller the returned ticket status and, if supplied, visit window, then ask if they need anything else.",
       ));
 
-    case "request_human":
-      if (result.human_route === "logged") {
+    case "log_call":
+      if (result.call_logged === "true") {
         return guidance("wrap_up", suppliedInstruction(
           result,
-          "Tell the caller the call has been logged so someone gets back to them, then close the conversation.",
+          "Tell the caller what happens next as the step instructions say, then close the conversation.",
         ));
       }
       return guidance("log_and_close", suppliedInstruction(
         result,
-        "Collect a short reason so the call can be logged and someone gets back to the caller, then retry request_human.",
+        "Collect a short reason so the call can be logged, then retry log_call.",
       ));
   }
 

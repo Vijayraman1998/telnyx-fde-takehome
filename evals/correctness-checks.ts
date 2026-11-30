@@ -406,26 +406,30 @@ export function deterministicChecks(run: RunLog): DeterministicResult {
   }
 
   let registeredClaims = 0;
-  let bookedClaims = 0;
   let ticketClaims = 0;
   for (const { message, index } of assistantMessages) {
     const text = messageText(message);
     if (/\bregistered\b/i.test(text)) {
       registeredClaims += 1;
-      const pass = toolConfirmsBefore(toolEvents, index, "create_complaint", "complaint_result", ["created", "duplicate"]);
+      const complaintConfirmed = toolConfirmsBefore(
+        toolEvents,
+        index,
+        "create_complaint",
+        "complaint_result",
+        ["created", "duplicate"],
+      );
+      const installationConfirmed = toolConfirmsBefore(
+        toolEvents,
+        index,
+        "register_installation",
+        "installation_result",
+        ["registered", "duplicate"],
+      );
+      const pass = complaintConfirmed || installationConfirmed;
       checks.push({
         name: `registered_claim_grounded:message_${index + 1}`,
         pass,
-        evidence: pass ? `Message ${index + 1} follows a confirming complaint result.` : text,
-      });
-    }
-    if (/\bbooked\b/i.test(text)) {
-      bookedClaims += 1;
-      const pass = toolConfirmsBefore(toolEvents, index, "book_installation", "booking_result", ["booked"]);
-      checks.push({
-        name: `booked_claim_grounded:message_${index + 1}`,
-        pass,
-        evidence: pass ? `Message ${index + 1} follows a confirming booking result.` : text,
+        evidence: pass ? `Message ${index + 1} follows a confirming registration result.` : text,
       });
     }
     const candidates = ticketCandidates(text);
@@ -444,9 +448,6 @@ export function deterministicChecks(run: RunLog): DeterministicResult {
   }
   if (registeredClaims === 0) {
     checks.push({ name: "registered_claims_grounded", pass: true, evidence: "No registered claim was made." });
-  }
-  if (bookedClaims === 0) {
-    checks.push({ name: "booked_claims_grounded", pass: true, evidence: "No booked claim was made." });
   }
   if (ticketClaims === 0) {
     checks.push({ name: "ticket_numbers_grounded", pass: true, evidence: "No ticket number was spoken." });

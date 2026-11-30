@@ -36,6 +36,7 @@ test("ticket numbers are grouped for speech", () => {
 });
 
 test("rupees use Indian grouping and spoken hyphens", () => {
+  assert.equal(rupeesSpoken(279), "two hundred and seventy-nine rupees");
   assert.equal(rupeesSpoken(350), "three hundred and fifty rupees");
   assert.equal(rupeesSpoken(1450), "one thousand four hundred and fifty rupees");
   assert.equal(rupeesSpoken(125000), "one lakh twenty-five thousand rupees");

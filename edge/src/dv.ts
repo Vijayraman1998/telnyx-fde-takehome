@@ -36,9 +36,9 @@ export function buildDvResponse(body: unknown): { dynamic_variables: Record<stri
       pincode_serviceable: "pending",
       product_route: "pending",
       complaint_result: "pending",
-      booking_result: "pending",
+      installation_result: "pending",
       ticket_result: "pending",
-      human_route: "pending",
+      call_logged: "pending",
       ticket_overdue: "false",
     },
   };

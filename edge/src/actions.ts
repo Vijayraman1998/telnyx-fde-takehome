@@ -12,7 +12,7 @@ export interface ActionLogDetails {
 }
 
 export async function handleAction(
-  name: "create_complaint" | "book_installation" | "request_human",
+  name: "create_complaint" | "register_installation" | "log_call",
   req: Request,
   env: Env,
   details: ActionLogDetails,
@@ -33,7 +33,7 @@ export async function handleAction(
   details.caller = meta.caller;
   details.outcome = execution.outcome;
   details.conv_resolved_from = execution.conv_resolved_from;
-  details.guard = (payload.complaint_result === "blocked" || payload.booking_result === "blocked")
+  details.guard = (payload.complaint_result === "blocked" || payload.reason === "pincode_not_checked")
     ? payload.reason ?? "blocked"
     : null;
 

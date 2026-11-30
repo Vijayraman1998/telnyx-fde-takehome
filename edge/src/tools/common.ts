@@ -1,27 +1,46 @@
-import { CATALOG, CUSTOMERS, type CatalogProduct, type Customer, type CustomerProduct, type Ticket } from "../seed";
-import { ticketSpoken, visitSpoken } from "../spoken";
+import {
+  CATALOG,
+  CUSTOMERS,
+  VISIT_CHARGE_RUPEES,
+  type CatalogProduct,
+  type Customer,
+  type CustomerProduct,
+  type Ticket,
+} from "../seed";
+import { rupeesSpoken, ticketSpoken } from "../spoken";
 
 export type JsonObject = Record<string, unknown>;
+export type WarrantyStatus = "active" | "expired" | "unknown";
 
 export const SYSTEM_ERROR_NEXT = "Apologise that the service system is unavailable and suggest calling again in a few minutes; offer to log the call.";
 
-const INSTALLATION_DUPLICATE_NEXT = "Tell the caller an installation is already booked for this product on this number, give its ticket number, status and visit window using the spoken forms, and do not book another. Then ask if they need anything else.";
-
 export function installationDuplicateResult(ticket: Ticket): JsonObject {
   return {
-    booking_result: "duplicate",
+    installation_result: "duplicate",
     ticket_id: ticket.id,
     ticket_spoken: ticketSpoken(ticket.id),
     status_spoken: ticket.status,
-    visit_spoken: visitSpoken(ticket.visit_window.start, ticket.visit_window.end),
-    next: INSTALLATION_DUPLICATE_NEXT,
+    next: "Tell the caller an installation is already registered for this product, give its ticket number and status, then ask if they need anything else.",
   };
+}
+
+export function chargeNoteSpoken(warranty: WarrantyStatus): string {
+  const charge = rupeesSpoken(VISIT_CHARGE_RUPEES);
+  if (warranty === "active") return "there will be no charges, as the product is under warranty";
+  if (warranty === "expired") {
+    return `a visit charge of ${charge} applies, and any repair charges will be told by the technician at the visit`;
+  }
+  return `if the product is out of warranty, a visit charge of ${charge} applies and the technician will tell you any repair charges at the visit; if it is in warranty there are no charges`;
 }
 
 export function asObject(value: unknown): JsonObject {
   return typeof value === "object" && value !== null && !Array.isArray(value)
     ? value as JsonObject
     : {};
+}
+
+export function withoutNullValues(value: unknown): JsonObject {
+  return Object.fromEntries(Object.entries(asObject(value)).filter(([, field]) => field !== null));
 }
 
 export function normalise(value: string): string {

@@ -1,3 +1,5 @@
+export const VISIT_CHARGE_RUPEES = 279;
+
 export const PINCODES: Record<string, string> = {
   "560001": "M G Road, Bengaluru",
   "560034": "Koramangala, Bengaluru",
@@ -12,7 +14,6 @@ export interface CatalogProduct {
   aliases: string[];
   models: Array<{ name: string; name_spoken?: string; warranty_months: number }>;
   warranty_months: number;
-  visit_charge_rupees: number;
 }
 
 export const CATALOG: CatalogProduct[] = [
@@ -37,7 +38,6 @@ export const CATALOG: CatalogProduct[] = [
       { name: "Glado Prime VX", warranty_months: 36 },
     ],
     warranty_months: 24,
-    visit_charge_rupees: 350,
   },
   {
     type: "water heater",
@@ -63,7 +63,6 @@ export const CATALOG: CatalogProduct[] = [
       { name: "Luxecube", warranty_months: 24 },
     ],
     warranty_months: 24,
-    visit_charge_rupees: 450,
   },
   {
     type: "stabiliser",
@@ -80,7 +79,6 @@ export const CATALOG: CatalogProduct[] = [
       { name: "Crystal 150", name_spoken: "Crystal one fifty", warranty_months: 24 },
     ],
     warranty_months: 24,
-    visit_charge_rupees: 350,
   },
   {
     type: "inverter",
@@ -98,9 +96,8 @@ export const CATALOG: CatalogProduct[] = [
       { name: "Smart 1350", name_spoken: "Smart thirteen fifty", warranty_months: 24 },
     ],
     warranty_months: 24,
-    visit_charge_rupees: 450,
   },
-  { type: "inverter battery", aliases: ["inverter battery", "battery", "tubular battery"], models: [], warranty_months: 24, visit_charge_rupees: 450 },
+  { type: "inverter battery", aliases: ["inverter battery", "battery", "tubular battery"], models: [], warranty_months: 24 },
   {
     type: "mixer grinder",
     aliases: [
@@ -117,13 +114,16 @@ export const CATALOG: CatalogProduct[] = [
       { name: "Celera", warranty_months: 24 },
     ],
     warranty_months: 24,
-    visit_charge_rupees: 350,
   },
-  { type: "air cooler", aliases: ["air cooler", "cooler", "desert cooler"], models: [], warranty_months: 24, visit_charge_rupees: 350 },
-  { type: "solar water heater", aliases: ["solar water heater", "solar geyser", "solar heater"], models: [], warranty_months: 24, visit_charge_rupees: 450 },
-  { type: "pump", aliases: ["pump", "water pump", "motor pump"], models: [], warranty_months: 24, visit_charge_rupees: 350 },
-  { type: "wire", aliases: ["wire", "wires", "cable", "house wire"], models: [], warranty_months: 24, visit_charge_rupees: 350 },
+  { type: "air cooler", aliases: ["air cooler", "cooler", "desert cooler"], models: [], warranty_months: 24 },
+  { type: "solar water heater", aliases: ["solar water heater", "solar geyser", "solar heater"], models: [], warranty_months: 24 },
+  { type: "pump", aliases: ["pump", "water pump", "motor pump"], models: [], warranty_months: 24 },
+  { type: "wire", aliases: ["wire", "wires", "cable", "house wire"], models: [], warranty_months: 24 },
 ];
+
+export const PRODUCT_TYPES = CATALOG.map((product) => product.type) as [string, ...string[]];
+export const PURCHASE_CHANNELS = ["online", "store", "canteen"] as const;
+export type PurchaseChannel = (typeof PURCHASE_CHANNELS)[number];
 
 export interface CustomerProduct {
   product_id: string;
@@ -177,9 +177,12 @@ export interface Ticket {
   type: "complaint" | "installation";
   product: ProductRef;
   status: string;
-  visit_window: { start: string; end: string };
+  visit_window?: { start: string; end: string };
   overdue: boolean;
   phone: string;
+  purchase_channel?: PurchaseChannel;
+  purchase_date?: string;
+  whatsapp?: boolean;
   area?: string;
   pincode?: string;
   address_to_confirm?: boolean;

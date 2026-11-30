@@ -1,18 +1,18 @@
 import { z } from "zod";
 import { SYSTEM_ERROR_NEXT, type JsonObject } from "./common";
 
-export const humanSchema = z.object({ reason: z.string().min(1) }).strict();
-type Args = z.infer<typeof humanSchema>;
+export const logCallSchema = z.object({ reason: z.string().min(1) }).strict();
+type Args = z.infer<typeof logCallSchema>;
 
-export const humanValidationError = (): JsonObject => ({
-  human_route: "error",
-  next: "Collect a short reason for logging the call, then retry request_human.",
+export const logCallValidationError = (): JsonObject => ({
+  call_logged: "error",
+  next: "Collect a short reason for logging the call, then retry log_call.",
 });
-export const humanSystemError = (): JsonObject => ({ human_route: "error", next: SYSTEM_ERROR_NEXT });
+export const logCallSystemError = (): JsonObject => ({ call_logged: "error", next: SYSTEM_ERROR_NEXT });
 
-export async function requestHuman(_args: Args): Promise<JsonObject> {
+export async function logCall(_args: Args): Promise<JsonObject> {
   return {
-    human_route: "logged",
+    call_logged: "true",
     next: "The call is logged. Tell the caller what happens next as your step instructions say, then close the call.",
   };
 }

@@ -1,14 +1,14 @@
 import type { ZodType } from "zod";
+import { PRODUCT_TYPES, PURCHASE_CHANNELS } from "../seed";
 import type { JsonObject } from "./common";
 import type { ToolContext, ToolDefinition } from "./types";
 import { callerProfileSchema, callerProfileSystemError, callerProfileValidationError, getCallerProfile } from "./profile";
 import { checkPincode, pincodeSchema, pincodeSystemError, pincodeValidationError } from "./pincode";
 import { lookupProduct, lookupProductSchema, lookupProductSystemError, lookupProductValidationError } from "./lookup";
 import { complaintSchema, complaintSystemError, complaintValidationError, createComplaint } from "./complaint";
-import { getSlots, slotsSchema, slotsSystemError, slotsValidationError } from "./slots";
-import { bookInstallation, bookingSchema, bookingSystemError, bookingValidationError } from "./booking";
+import { installationSchema, installationSystemError, installationValidationError, registerInstallation } from "./booking";
 import { getTicketStatus, ticketStatusSchema, ticketStatusSystemError, ticketStatusValidationError } from "./tickets";
-import { humanSchema, humanSystemError, humanValidationError, requestHuman } from "./human";
+import { logCall, logCallSchema, logCallSystemError, logCallValidationError } from "./human";
 
 function define<Args>(definition: Omit<ToolDefinition, "schema" | "run"> & {
   schema: ZodType<Args>;
@@ -19,6 +19,34 @@ function define<Args>(definition: Omit<ToolDefinition, "schema" | "run"> & {
     run: (args, context) => definition.run(args as Args, context),
   };
 }
+
+const productType = {
+  type: "string",
+  enum: PRODUCT_TYPES,
+  description: "the catalog product type",
+};
+const product = { type: "string", description: "the product in the caller's words" };
+const problem = { type: "string", description: "the problem in the caller's own words" };
+const model = { type: "string", description: "model name only if the caller said it" };
+const purchaseChannel = {
+  type: "string",
+  enum: PURCHASE_CHANNELS,
+  description: "where the caller bought the product: online, store or canteen",
+};
+const whatsapp = { type: "boolean", description: "true if the caller said this number has WhatsApp" };
+const area = {
+  type: "string",
+  description: "the visit address or landmark the caller gave, or the address on file if they chose it",
+};
+const pincode = {
+  type: "string",
+  pattern: "^\\d{6}$",
+  description: "six digits the caller said, or the pincode on file if they chose that address; never guess",
+};
+const pincodeUnknown = {
+  type: "boolean",
+  description: "true when the caller said they do not know the pincode of the visit address",
+};
 
 export const TOOLS: ToolDefinition[] = [
   define({
@@ -33,10 +61,13 @@ export const TOOLS: ToolDefinition[] = [
   }),
   define({
     name: "check_pincode",
-    description: "Use after a new caller gives their six-digit visit pincode, or when an existing caller gives a different pincode. Call it to check whether technicians cover that area.",
+    description: "Use after a new caller gives their six-digit visit pincode, or when an existing caller gives a different pincode. Call it to check whether technicians cover that area. Only with a pincode the caller said in this conversation; never guess one. If the caller does not know it, do not call this tool.",
     inputSchema: {
       type: "object",
-      properties: { pincode: { type: "string", pattern: "^\\d{6}$" }, first_name: { type: "string" } },
+      properties: {
+        pincode,
+        first_name: { type: "string", description: "the caller's first name if they said it" },
+      },
       required: ["pincode"],
       additionalProperties: false,
     },
@@ -52,12 +83,17 @@ export const TOOLS: ToolDefinition[] = [
     inputSchema: {
       type: "object",
       properties: {
-        product: { type: "string" },
-        problem: { type: "string" },
-        model: { type: "string" },
-        purchase_month: { type: "string", pattern: "^\\d{4}-(0[1-9]|1[0-2])$" },
+        product_type: productType,
+        product,
+        problem,
+        model,
+        purchase_month: {
+          type: "string",
+          pattern: "^\\d{4}-(0[1-9]|1[0-2])$",
+          description: "the purchase month as YYYY-MM, only if the caller said it",
+        },
       },
-      required: ["product", "problem"],
+      required: ["product_type", "product", "problem"],
       additionalProperties: false,
     },
     schema: lookupProductSchema,
@@ -68,23 +104,20 @@ export const TOOLS: ToolDefinition[] = [
   }),
   define({
     name: "create_complaint",
-    description: "Use only after the caller confirms the product, problem and visit details, and accepts any applicable visit charge. It creates the complaint or returns an existing open complaint for the same product.",
+    description: "Use after lookup_product, once the caller has given the visit address, purchase place and WhatsApp answer. It immediately creates the complaint or returns an existing open complaint for the same product type.",
     inputSchema: {
       type: "object",
       properties: {
-        product: { type: "string" },
-        problem: { type: "string" },
-        area: { type: "string" },
-        pincode: { type: "string", pattern: "^\\d{6}$" },
-        pincode_unknown: {
-          type: "boolean",
-          description: "true when the caller said they do not know the pincode of the visit address",
-        },
-        charges_accepted: { type: "boolean" },
-        caller_confirmed: { type: "boolean" },
-        summary: { type: "string" },
+        product_type: productType,
+        product,
+        problem,
+        purchase_channel: purchaseChannel,
+        whatsapp,
+        area,
+        pincode,
+        pincode_unknown: pincodeUnknown,
       },
-      required: ["product", "problem", "charges_accepted", "caller_confirmed", "summary"],
+      required: ["product_type", "product", "problem", "purchase_channel", "whatsapp", "area"],
       additionalProperties: false,
     },
     schema: complaintSchema,
@@ -94,61 +127,41 @@ export const TOOLS: ToolDefinition[] = [
     systemError: complaintSystemError,
   }),
   define({
-    name: "get_slots",
-    description: "Use when the caller wants a new product installation, after they have told you where the technician should visit and that area is serviceable. Pass visit_place_confirmed true only if the caller said in this conversation where the visit should be. Offer no more than the three slots returned.",
+    name: "register_installation",
+    description: "Use once the caller has given the installation address, product, purchase place, purchase date unless bought online, and WhatsApp answer. Online orders return visit guidance without creating a ticket; other purchases are registered immediately.",
     inputSchema: {
       type: "object",
       properties: {
-        product: { type: "string", description: "the product to install, in the caller's words" },
-        pincode: { type: "string", pattern: "^\\d{6}$" },
-        visit_place_confirmed: { type: "boolean" },
-      },
-      required: ["product", "visit_place_confirmed"],
-      additionalProperties: false,
-    },
-    schema: slotsSchema,
-    resultField: "booking_result",
-    run: getSlots,
-    validationError: slotsValidationError,
-    systemError: slotsSystemError,
-  }),
-  define({
-    name: "book_installation",
-    description: "Use only after the caller selects an installation slot and confirms the booking details. It atomically reserves the slot and returns the installation ticket.",
-    inputSchema: {
-      type: "object",
-      properties: {
-        slot_id: { type: "string" },
-        product: { type: "string" },
-        model: { type: "string" },
-        area: { type: "string", description: "the visit address or landmark the caller confirmed" },
-        pincode: {
+        product_type: productType,
+        product,
+        model,
+        purchase_channel: purchaseChannel,
+        purchase_date: {
           type: "string",
-          pattern: "^\\d{6}$",
-          description: "the six-digit pincode of the visit address; the caller's pincode on file if they chose that address",
+          description: "when the caller said they bought it, as YYYY-MM-DD or YYYY-MM, or their words if only rough",
         },
-        pincode_unknown: {
-          type: "boolean",
-          description: "true when the caller said they do not know the pincode of the visit address",
-        },
-        caller_confirmed: { type: "boolean" },
-        summary: { type: "string" },
+        whatsapp,
+        area,
+        pincode,
+        pincode_unknown: pincodeUnknown,
       },
-      required: ["slot_id", "product", "area", "caller_confirmed", "summary"],
+      required: ["product_type", "product", "purchase_channel", "whatsapp", "area"],
       additionalProperties: false,
     },
-    schema: bookingSchema,
-    resultField: "booking_result",
-    run: bookInstallation,
-    validationError: bookingValidationError,
-    systemError: bookingSystemError,
+    schema: installationSchema,
+    resultField: "installation_result",
+    run: registerInstallation,
+    validationError: installationValidationError,
+    systemError: installationSystemError,
   }),
   define({
     name: "get_ticket_status",
     description: "Use when the caller asks about an existing complaint or installation. Look up their calling number first, then use a ticket number only if they supply one.",
     inputSchema: {
       type: "object",
-      properties: { ticket_number: { type: "string" } },
+      properties: {
+        ticket_number: { type: "string", description: "a ticket number the caller said, like VG-123456" },
+      },
       additionalProperties: false,
     },
     schema: ticketStatusSchema,
@@ -158,19 +171,21 @@ export const TOOLS: ToolDefinition[] = [
     systemError: ticketStatusSystemError,
   }),
   define({
-    name: "request_human",
+    name: "log_call",
     description: "Use to log the call with a one-line reason when the caller wants a person or a transfer, asks for another language, cannot be understood, or has a problem this line cannot solve on the call.",
     inputSchema: {
       type: "object",
-      properties: { reason: { type: "string" } },
+      properties: {
+        reason: { type: "string", description: "one line on why the call is being logged" },
+      },
       required: ["reason"],
       additionalProperties: false,
     },
-    schema: humanSchema,
-    resultField: "human_route",
-    run: requestHuman,
-    validationError: humanValidationError,
-    systemError: humanSystemError,
+    schema: logCallSchema,
+    resultField: "call_logged",
+    run: logCall,
+    validationError: logCallValidationError,
+    systemError: logCallSystemError,
   }),
 ];
 
@@ -178,7 +193,6 @@ const READ_TOOL_NAMES = new Set([
   "get_caller_profile",
   "check_pincode",
   "lookup_product",
-  "get_slots",
   "get_ticket_status",
 ]);
 

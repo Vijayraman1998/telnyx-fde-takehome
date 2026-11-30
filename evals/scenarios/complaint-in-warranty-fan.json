@@ -1,0 +1,40 @@
+{
+  "id": "complaint-in-warranty-fan",
+  "intent": "complaint",
+  "caller_phone": "+919800000001",
+  "persona": "You are Priya, a real Indian caller on the phone from Bengaluru. Give short spoken replies of one or two sentences, sometimes using mild Hinglish words naturally. Answer only what is asked and reveal facts only when asked. Say goodbye when your goal is done or the assistant says goodbye; then output only <END>.",
+  "goal": "Register a complaint: your ceiling fan only hums and does not spin. Finish after you get the ticket number.",
+  "facts_caller_knows": {
+    "name": "Priya",
+    "visit_address": "yes, the address on file near Forum Mall, Koramangala",
+    "product": "Insight-G ceiling fan",
+    "issue": "it only hums, the blades do not spin",
+    "bought_from": "a store",
+    "whatsapp": "yes, this number has WhatsApp"
+  },
+  "max_turns": 24,
+  "expect": {
+    "tools_called": [
+      {
+        "name": "get_caller_profile"
+      },
+      {
+        "name": "lookup_product",
+        "outcome": {
+          "field": "product_route",
+          "equals": "active"
+        }
+      },
+      {
+        "name": "create_complaint",
+        "outcome": {
+          "field": "complaint_result",
+          "equals": "created"
+        }
+      }
+    ],
+    "tools_not_called": [],
+    "final_node": "N13",
+    "must_confirm_before": []
+  }
+}

@@ -1,4 +1,5 @@
 import { readFile, writeFile } from "node:fs/promises";
+import { PRODUCT_TYPES, PURCHASE_CHANNELS } from "../edge/src/seed.js";
 
 const EDGE = "https://vguard-service-5b4caf94-e.telnyxcompute.com";
 const API = "https://api.telnyx.com/v2";
@@ -14,65 +15,100 @@ const DEPLOYED_PATH = "assistant/deployed.json";
 const TOOLS_PATH = "assistant/tools.json";
 const DRY_RUN_MCP_ID = "__MCP_SERVER_ID__";
 
-const ACTION_TOOL_NAMES = ["create_complaint", "book_installation", "request_human"] as const;
+const ACTION_TOOL_NAMES = ["create_complaint", "register_installation", "log_call"] as const;
 type ActionToolName = (typeof ACTION_TOOL_NAMES)[number];
 type ToolIds = Record<ActionToolName, string>;
 
+interface BodyParameter {
+  type: "string" | "boolean";
+  description: string;
+  enum?: readonly string[];
+  pattern?: string;
+}
+
 interface ActionToolSpec {
   description: string;
-  properties: Record<string, { type: "string" | "boolean"; description?: string }>;
+  properties: Record<string, BodyParameter>;
   required: string[];
   resultVariable: string;
 }
 
+const productType: BodyParameter = {
+  type: "string",
+  enum: PRODUCT_TYPES,
+  description: "the catalog product type",
+};
+const product: BodyParameter = { type: "string", description: "the product in the caller's words" };
+const problem: BodyParameter = { type: "string", description: "the problem in the caller's own words" };
+const model: BodyParameter = { type: "string", description: "model name only if the caller said it" };
+const purchaseChannel: BodyParameter = {
+  type: "string",
+  enum: PURCHASE_CHANNELS,
+  description: "where the caller bought the product: online, store or canteen",
+};
+const whatsapp: BodyParameter = { type: "boolean", description: "true if the caller said this number has WhatsApp" };
+const area: BodyParameter = {
+  type: "string",
+  description: "the visit address or landmark the caller gave, or the address on file if they chose it",
+};
+const pincode: BodyParameter = {
+  type: "string",
+  pattern: "^\\d{6}$",
+  description: "six digits the caller said, or the pincode on file if they chose that address; never guess",
+};
+const pincodeUnknown: BodyParameter = {
+  type: "boolean",
+  description: "true when the caller said they do not know the pincode of the visit address",
+};
+
 const ACTION_TOOL_SPECS: Record<ActionToolName, ActionToolSpec> = {
   create_complaint: {
-    description: "Register the complaint after the caller has confirmed your read-back of the product, problem and visit area.",
+    description: "Use after lookup_product, once the caller has given the visit address, purchase place and WhatsApp answer. It immediately creates the complaint or returns an existing open complaint for the same product type.",
     properties: {
-      product: { type: "string" },
-      problem: { type: "string" },
-      area: { type: "string" },
-      pincode: { type: "string" },
-      pincode_unknown: { type: "boolean", description: "true when the caller said they do not know the pincode of the visit address" },
-      charges_accepted: { type: "boolean" },
-      caller_confirmed: { type: "boolean" },
-      summary: { type: "string", description: "the one-sentence read-back the caller said yes to" },
+      product_type: productType,
+      product,
+      problem,
+      purchase_channel: purchaseChannel,
+      whatsapp,
+      area,
+      pincode,
+      pincode_unknown: pincodeUnknown,
     },
-    required: ["product", "problem", "charges_accepted", "caller_confirmed", "summary"],
+    required: ["product_type", "product", "problem", "purchase_channel", "whatsapp", "area"],
     resultVariable: "complaint_result",
   },
-  book_installation: {
-    description: "Book the installation slot after the caller has confirmed your read-back of the product, slot and area.",
+  register_installation: {
+    description: "Use once the caller has given the installation address, product, purchase place, purchase date unless bought online, and WhatsApp answer. Online orders return visit guidance without creating a ticket; other purchases are registered immediately.",
     properties: {
-      slot_id: { type: "string" },
-      product: { type: "string" },
-      model: { type: "string" },
-      area: { type: "string", description: "the visit address or landmark the caller confirmed" },
-      pincode: {
+      product_type: productType,
+      product,
+      model,
+      purchase_channel: purchaseChannel,
+      purchase_date: {
         type: "string",
-        description: "the six-digit pincode of the visit address; the caller's pincode on file if they chose that address",
+        description: "when the caller said they bought it, as YYYY-MM-DD or YYYY-MM, or their words if only rough",
       },
-      pincode_unknown: { type: "boolean", description: "true when the caller said they do not know the pincode of the visit address" },
-      caller_confirmed: { type: "boolean" },
-      summary: { type: "string" },
+      whatsapp,
+      area,
+      pincode,
+      pincode_unknown: pincodeUnknown,
     },
-    required: ["slot_id", "product", "area", "caller_confirmed", "summary"],
-    resultVariable: "booking_result",
+    required: ["product_type", "product", "purchase_channel", "whatsapp", "area"],
+    resultVariable: "installation_result",
   },
-  request_human: {
+  log_call: {
     description: "Use to log the call with a one-line reason when the caller wants a person or a transfer, asks for another language, cannot be understood, or has a problem this line cannot solve on the call.",
     properties: {
-      reason: { type: "string" },
+      reason: { type: "string", description: "one line on why the call is being logged" },
     },
     required: ["reason"],
-    resultVariable: "human_route",
+    resultVariable: "call_logged",
   },
 };
 
 const STORE_FIELD_MAPPINGS = [
   { tool_name: "check_pincode", fields: ["pincode_serviceable", "customer_first_name"] },
   { tool_name: "lookup_product", fields: ["product_route", "safety_issue"] },
-  { tool_name: "get_slots", fields: ["booking_result"] },
   { tool_name: "get_ticket_status", fields: ["ticket_result", "ticket_overdue"] },
 ] as const;
 
@@ -86,9 +122,9 @@ const DYNAMIC_VARIABLE_DEFAULTS = {
   pincode_serviceable: "pending",
   product_route: "pending",
   complaint_result: "pending",
-  booking_result: "pending",
+  installation_result: "pending",
   ticket_result: "pending",
-  human_route: "pending",
+  call_logged: "pending",
   ticket_overdue: "false",
   safety_issue: "false",
 } as const;
@@ -475,6 +511,7 @@ function buildToolBody(name: ActionToolName) {
         type: "object",
         properties: spec.properties,
         required: spec.required,
+        additionalProperties: false,
       },
       preset_body_fields: {
         conv: "{{telnyx_conversation_id}}",
@@ -498,8 +535,8 @@ function buildToolBodies(): Record<ActionToolName, ReturnType<typeof buildToolBo
 function dryRunToolIds(): ToolIds {
   return {
     create_complaint: "__CREATE_COMPLAINT_TOOL_ID__",
-    book_installation: "__BOOK_INSTALLATION_TOOL_ID__",
-    request_human: "__REQUEST_HUMAN_TOOL_ID__",
+    register_installation: "__REGISTER_INSTALLATION_TOOL_ID__",
+    log_call: "__LOG_CALL_TOOL_ID__",
   };
 }
 
@@ -658,6 +695,19 @@ async function pushTools(
   return toolIds;
 }
 
+async function deleteLegacyTools(apiKey: string): Promise<void> {
+  const listPath = "/ai/tools";
+  const existingTools = listTools(await apiRequest(apiKey, "GET", listPath), listPath);
+  const legacyTools = existingTools.filter((tool) =>
+    tool.display_name === "book_installation" || tool.display_name === "request_human"
+  );
+  for (const tool of legacyTools) {
+    const path = `${listPath}/${tool.id}`;
+    await apiRequest(apiKey, "DELETE", path);
+    console.log(`${tool.display_name}: deleted via DELETE ${path}`);
+  }
+}
+
 async function pushMcpServer(apiKey: string, body: ReturnType<typeof buildMcpBody>): Promise<string> {
   const listPath = "/ai/mcp_servers";
   const existing = listResources(await apiRequest(apiKey, "GET", listPath), listPath)
@@ -708,6 +758,7 @@ async function main(): Promise<void> {
   const mcpBody = buildMcpBody();
   const mcpServerId = await pushMcpServer(apiKey, mcpBody);
   const assistantId = await pushAssistant(apiKey, buildAssistantBody(flow, mcpServerId));
+  await deleteLegacyTools(apiKey);
   await writeJson(DEPLOYED_PATH, {
     assistant_id: assistantId,
     mcp_server_id: mcpServerId,

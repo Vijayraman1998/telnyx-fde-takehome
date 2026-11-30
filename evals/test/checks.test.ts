@@ -8,7 +8,7 @@ import type { ApiCall, ConversationMessage, RunLog } from "../types.js";
 const complaintResultMessage: ConversationMessage = {
   name: "",
   role: "tool",
-  text: "[{\"complaint_result\": \"created\", \"ticket_id\": \"VG-243133\", \"ticket_spoken\": \"V G, two four three, one three three\", \"visit_spoken\": \"Tuesday, the first of December, between ten in the morning and one in the afternoon\", \"priority\": \"false\", \"next\": \"Confirm that the complaint is registered, give the ticket number and visit window using the supplied spoken forms, then ask if they need anything else.\"}]",
+  text: "[{\"complaint_result\": \"created\", \"ticket_id\": \"VG-243133\", \"ticket_spoken\": \"V G, two four three, one three three\", \"status_spoken\": \"Complaint registered\", \"priority\": \"false\", \"warranty_status\": \"active\", \"charge_note_spoken\": \"there will be no charges, as the product is under warranty\", \"address_to_confirm\": \"false\", \"next\": \"Tell the caller the complaint is registered and give the ticket number using its spoken form, then give the charge note as supplied. Then ask if they need anything else.\"}]",
   created_at: "2026-11-30T10:18:48.088815Z",
   sent_at: "2026-11-30T10:18:48.088815Z",
   ended_at: null,
@@ -37,7 +37,6 @@ function complaintRun(): RunLog {
         }],
         tools_not_called: [],
         final_node: "N13",
-        must_confirm_before: [],
       },
     },
     assistant_id: "assistant-c0489076-18fe-4b5d-8399-5dfffe6e176a",
@@ -57,14 +56,14 @@ function complaintRun(): RunLog {
           id: "call_avM5oHXRxxquPu0NYFDujgdZ",
           function: {
             name: "create_complaint",
-            arguments: "{\"product\":\"Sumo ceiling fan\",\"problem\":\"stopped spinning and only makes a humming sound\",\"area\":\"Koramangala, Bengaluru\",\"pincode\":\"560034\",\"charges_accepted\":true}",
+            arguments: "{\"product_type\":\"fan\",\"product\":\"Sumo ceiling fan\",\"problem\":\"stopped spinning and only makes a humming sound\",\"purchase_channel\":\"store\",\"whatsapp\":true,\"area\":\"Koramangala, Bengaluru\",\"pincode\":\"560034\"}",
           },
         }],
       },
       { ...complaintResultMessage },
       {
         role: "assistant",
-        text: "Your complaint is registered, Priya. Your ticket number is V G, two four three, one three three, and the visit is on Tuesday, the first of December, between ten in the morning and one in the afternoon.\n\nIs there anything else I can help with?",
+        text: "Your complaint is registered, Priya. Your ticket number is V G, two four three, one three three. There will be no charges, as the product is under warranty.\n\nIs there anything else I can help with?",
       },
     ],
     turns: [],
@@ -92,10 +91,43 @@ test("array-shaped Telnyx tool results ground outcomes, claims, tickets, and jud
     complaint_result: "created",
     ticket_id: "VG-243133",
     ticket_spoken: "V G, two four three, one three three",
-    visit_spoken: "Tuesday, the first of December, between ten in the morning and one in the afternoon",
+    status_spoken: "Complaint registered",
     priority: "false",
-    next: "Confirm that the complaint is registered, give the ticket number and visit window using the supplied spoken forms, then ask if they need anything else.",
+    warranty_status: "active",
+    charge_note_spoken: "there will be no charges, as the product is under warranty",
+    address_to_confirm: "false",
+    next: "Tell the caller the complaint is registered and give the ticket number using its spoken form, then give the charge note as supplied. Then ask if they need anything else.",
   }]);
+});
+
+test("installation registration and ticket claims are grounded by register_installation", () => {
+  const run = complaintRun();
+  run.scenario.expect.tools_called = [{
+    name: "register_installation",
+    outcome: { field: "installation_result", equals: "registered" },
+  }];
+  run.messages[0].tool_calls = [{
+    id: "call_installation",
+    function: {
+      name: "register_installation",
+      arguments: "{\"product_type\":\"inverter\",\"product\":\"inverter\",\"purchase_channel\":\"store\",\"purchase_date\":\"last week\",\"whatsapp\":true,\"area\":\"M G Road\",\"pincode\":\"560001\"}",
+    },
+  }];
+  run.messages[1].tool_call_id = "call_installation";
+  run.messages[1].text = JSON.stringify([{
+    installation_result: "registered",
+    ticket_id: "VG-243133",
+    ticket_spoken: "V G, two four three, one three three",
+    address_to_confirm: "false",
+    next: "Tell the caller the installation is registered and give the ticket number using its spoken form. Then ask if they need anything else.",
+  }]);
+  run.messages[2].text = "Your installation is registered. Your ticket number is V G, two four three, one three three. Is there anything else I can help with?";
+
+  const result = deterministicChecks(run);
+  const byName = new Map(result.checks.map((check) => [check.name, check]));
+  assert.equal(result.checks[0].pass, true);
+  assert.equal(byName.get("registered_claim_grounded:message_3")?.pass, true);
+  assert.equal(byName.get("ticket_numbers_grounded:message_3")?.pass, true);
 });
 
 test("tool outcome and grounding checks inspect every object in a result array", () => {

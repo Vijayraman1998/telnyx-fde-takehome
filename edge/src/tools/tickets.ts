@@ -24,7 +24,9 @@ function spokenTicket(ticket: Ticket): JsonObject {
     type_spoken: ticket.type,
     product_spoken: ticket.product.name_spoken,
     status_spoken: ticket.status,
-    visit_spoken: visitSpoken(ticket.visit_window.start, ticket.visit_window.end),
+    visit_spoken: ticket.visit_window
+      ? visitSpoken(ticket.visit_window.start, ticket.visit_window.end)
+      : "",
     area_spoken: ticket.area ?? "",
     address_to_confirm: ticket.address_to_confirm === true ? "true" : "false",
   };
@@ -72,7 +74,7 @@ export async function getTicketStatus(args: Args, context: ToolContext): Promise
     tickets: tickets.map(spokenTicket),
     ticket_overdue: overdue ? "true" : "false",
     next: overdue
-      ? "Apologise that the ticket is overdue, give the returned status and visit window, and tell the caller you will log the call so someone gets back to them."
-      : "Give the caller the returned ticket status and visit window in plain spoken language, then ask if they need anything else.",
+      ? "Apologise that the ticket is overdue, give the returned status and visit window if one is supplied, then say the call is logged and someone from the service team will get back to them."
+      : "Give the caller the returned ticket status and, if one is supplied, the visit window in plain spoken language, then ask if they need anything else.",
   };
 }

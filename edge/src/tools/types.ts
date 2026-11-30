@@ -1,4 +1,5 @@
 import type { ZodType } from "zod";
+import type { Progress } from "../steps";
 import type { JsonObject } from "./common";
 
 export interface CallerMeta {
@@ -10,6 +11,7 @@ export interface CallerMeta {
 export interface ToolContext {
   env: Env;
   meta: CallerMeta;
+  progress?: Progress;
 }
 
 export interface ToolDefinition {

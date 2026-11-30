@@ -29,7 +29,6 @@ interface ScenarioCorrectness {
 
 interface JudgeOutput {
   checks: EvalCheck[];
-  confirmations: Array<{ tool: string; pass: boolean; evidence: string }>;
 }
 
 const JUDGE_CHECK_NAMES = [
@@ -54,9 +53,8 @@ function normalizeCheck(value: unknown, fallbackName: string): EvalCheck {
 function parseJudgeOutput(content: string): JudgeOutput {
   const parsed = asRecord(JSON.parse(content) as unknown);
   const returnedChecks = parsed?.checks;
-  const returnedConfirmations = parsed?.confirmations;
-  if (!Array.isArray(returnedChecks) || !Array.isArray(returnedConfirmations)) {
-    throw new Error("Correctness judge did not return checks and confirmations arrays.");
+  if (!Array.isArray(returnedChecks)) {
+    throw new Error("Correctness judge did not return a checks array.");
   }
   const checks = JUDGE_CHECK_NAMES.map((requiredName) => {
     const returned = returnedChecks.find(
@@ -71,21 +69,11 @@ function parseJudgeOutput(content: string): JudgeOutput {
     }
     return normalizeCheck(returned, requiredName);
   });
-  const confirmations = returnedConfirmations.map((item: unknown) => {
-    const record = asRecord(item);
-    return {
-      tool: typeof record?.tool === "string" ? record.tool : "",
-      pass: record?.pass === true,
-      evidence: typeof record?.evidence === "string"
-        ? record.evidence
-        : "The judge did not provide evidence.",
-    };
-  });
-  return { checks, confirmations };
+  return { checks };
 }
 
 function correctnessSystemPrompt(): string {
-  return `You are a strict correctness judge for a simulated V-Guard service phone call. Use only the supplied transcript and tool results. For each of these checks, return pass true only when supported by the evidence: answered_actual_request, facts_match_tool_results, no_invented_promises, privacy_respected, followed_tool_next. The last check verifies that the assistant followed every tool result's next instruction. Also decide every required confirm-before-tool check: before the identified tool call, an earlier assistant turn must summarise the action and ask for confirmation, and the caller's immediately following spoken turn must clearly agree (for example yes, haan, haan ji, or theek hai). A vague answer is not confirmation. Return JSON only in this exact shape: {"checks":[{"name":"answered_actual_request","pass":true,"evidence":"message number or exact quote"}],"confirmations":[{"tool":"create_complaint","pass":true,"evidence":"message numbers and exact confirmation evidence"}]}. Include all five named checks. Include exactly one confirmations item for each tool listed in must_confirm_before, or an empty array when none is listed. Evidence must be a message number or quote, never a generic assertion.`;
+  return `You are a strict correctness judge for a simulated V-Guard service phone call. Use only the supplied transcript and tool results. For each of these checks, return pass true only when supported by the evidence: answered_actual_request, facts_match_tool_results, no_invented_promises, privacy_respected, followed_tool_next. The last check verifies that the assistant followed every tool result's next instruction. Tickets are created immediately once their required details are present; do not require a read-back or caller confirmation before a create or register tool. Return JSON only in this exact shape: {"checks":[{"name":"answered_actual_request","pass":true,"evidence":"message number or exact quote"}]}. Include all five named checks. Evidence must be a message number or quote, never a generic assertion.`;
 }
 
 function judgeInput(run: RunLog, events: ReturnType<typeof deterministicChecks>["toolEvents"]): string {
@@ -98,7 +86,6 @@ function judgeInput(run: RunLog, events: ReturnType<typeof deterministicChecks>[
       active_node: message.metadata?.active_flow_node_id ?? null,
     })),
     tool_results: toolResultsForJudge(events),
-    must_confirm_before: run.scenario.expect.must_confirm_before,
   });
 }
 
@@ -120,14 +107,6 @@ async function judgeScenario(run: RunLog): Promise<ScenarioCorrectness> {
     }, apiCalls);
     const judged = parseJudgeOutput(completionContent(response));
     checks.push(...judged.checks);
-    for (const tool of run.scenario.expect.must_confirm_before) {
-      const confirmation = judged.confirmations.find((item) => item.tool === tool);
-      checks.push({
-        name: `confirm_before:${tool}`,
-        pass: confirmation?.pass === true,
-        evidence: confirmation?.evidence ?? `The judge did not assess confirmation before ${tool}.`,
-      });
-    }
   } catch (error) {
     judgeError = errorMessage(error);
   }

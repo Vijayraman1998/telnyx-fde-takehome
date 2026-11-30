@@ -1,5 +1,5 @@
 import { StatefulActor } from "@telnyx/edge-runtime";
-import { TICKETS, type ProductRef, type Ticket } from "./seed";
+import { TICKETS, type ProductRef, type PurchaseChannel, type Ticket } from "./seed";
 import { applyToolResult, emptyProgress, type Progress } from "./steps";
 import type { JsonObject } from "./tools/common";
 import { complaintWindow, installationSlots, type InstallationSlot } from "./tools/schedule";
@@ -36,10 +36,11 @@ export interface CreateComplaintInput {
   conv_id: string;
   product: ProductRef;
   problem: string;
+  purchase_channel: PurchaseChannel;
+  whatsapp: boolean;
   area: string;
   pincode: string;
   pincode_unknown?: boolean;
-  charges_accepted: boolean;
   problem_has_safety_issue: boolean;
 }
 
@@ -49,21 +50,29 @@ export interface CreateComplaintResult {
   priority: boolean;
 }
 
-export interface BookInstallationInput {
-  slot_id: string;
+export interface RegisterInstallationInput {
   phone: string;
   conv_id?: string;
   product: ProductRef;
+  purchase_channel: PurchaseChannel;
+  purchase_date: string;
+  whatsapp: boolean;
   area: string;
   pincode: string;
   pincode_unknown?: boolean;
 }
 
-export interface BookInstallationResult {
-  ok: boolean;
+export interface RegisterInstallationResult {
+  result: "registered" | "duplicate" | "online_order";
   ticket: Ticket | null;
-  other_slots: InstallationSlot[];
-  duplicate?: boolean;
+}
+
+function copyTicket(ticket: Ticket): Ticket {
+  return {
+    ...ticket,
+    product: { ...ticket.product },
+    ...(ticket.visit_window ? { visit_window: { ...ticket.visit_window } } : {}),
+  };
 }
 
 function emptyState(): StoredState {
@@ -93,7 +102,7 @@ function conversationTicket(
     const updatedAt = Date.parse(link.updated_at);
     return Number.isFinite(updatedAt) && Date.now() - updatedAt < SESSION_TTL_MS;
   });
-  return ticket ? { ...ticket, product: { ...ticket.product }, visit_window: { ...ticket.visit_window } } : null;
+  return ticket ? copyTicket(ticket) : null;
 }
 
 function rememberConversationTicket(state: StoredState, ticket_id: string, conv_id: string | undefined): void {
@@ -223,9 +232,8 @@ export class ServiceDesk extends StatefulActor {
       ...emptyProgress(session.updated_at),
       ...session,
       product: session.product ? { ...session.product } : null,
-      slots_offered: [...(session.slots_offered ?? [])],
       complaint: session.complaint ? { ...session.complaint } : null,
-      booking: session.booking ? { ...session.booking } : null,
+      installation: session.installation ? { ...session.installation } : null,
     };
   }
 
@@ -259,18 +267,16 @@ export class ServiceDesk extends StatefulActor {
             ...emptyProgress(current.updated_at),
             ...current,
             product: current.product ? { ...current.product } : null,
-            slots_offered: [...(current.slots_offered ?? [])],
             complaint: current.complaint ? { ...current.complaint } : null,
-            booking: current.booking ? { ...current.booking } : null,
+            installation: current.installation ? { ...current.installation } : null,
           }
         : progress;
       const updated = toolName && result ? applyToolResult(base, toolName, result, rawArgs) : base;
       const saved: Progress = {
         ...updated,
         product: updated.product ? { ...updated.product } : null,
-        slots_offered: [...updated.slots_offered],
         complaint: updated.complaint ? { ...updated.complaint } : null,
-        booking: updated.booking ? { ...updated.booking } : null,
+        installation: updated.installation ? { ...updated.installation } : null,
         updated_at: new Date(now).toISOString(),
       };
       state.sessions[conversation] = saved;
@@ -331,8 +337,10 @@ export class ServiceDesk extends StatefulActor {
         visit_window: complaintWindow(new Date(), priority),
         overdue: false,
         phone: input.phone,
+        purchase_channel: input.purchase_channel,
+        whatsapp: input.whatsapp,
         area: input.area,
-        pincode: input.pincode_unknown ? "" : input.pincode,
+        pincode: input.pincode_unknown ? "111111" : input.pincode,
         ...(input.pincode_unknown ? { address_to_confirm: true } : {}),
       };
       state.tickets.push(ticket);
@@ -348,67 +356,46 @@ export class ServiceDesk extends StatefulActor {
       candidate.phone === phone && candidate.type === "installation" &&
       !/completed|closed/i.test(candidate.status) && candidate.product.type === productType,
     );
-    return ticket
-      ? { ...ticket, product: { ...ticket.product }, visit_window: { ...ticket.visit_window } }
-      : null;
+    return ticket ? copyTicket(ticket) : null;
   }
 
-  async bookInstallation(input: BookInstallationInput): Promise<BookInstallationResult> {
-    const existing = await this._atomic(async () => {
-      const state = await this._state();
-      const ticket = conversationTicket(state, input.conv_id, "installation", input.product.type);
-      if (!ticket) return null;
-      rememberConversationTicket(state, ticket.id, input.conv_id);
-      await this.ctx.storage.put("service-desk", state);
-      return { ok: true as const, ticket, other_slots: [] };
-    });
-    if (existing) return existing;
-
-    const duplicate = await this.openInstallation(input.phone, input.product.type);
-    if (duplicate) {
-      return { ok: false, duplicate: true, ticket: duplicate, other_slots: [] };
-    }
-
-    const taken = await this.takeSlot(input.slot_id);
-    if (!taken.ok) {
-      return this._atomic(async () => {
-        const state = await this._state();
-        const existingConcurrent = conversationTicket(state, input.conv_id, "installation", input.product.type);
-        if (existingConcurrent) {
-          rememberConversationTicket(state, existingConcurrent.id, input.conv_id);
-          await this.ctx.storage.put("service-desk", state);
-          return { ok: true as const, ticket: existingConcurrent, other_slots: [] };
-        }
-        const free = this._freeSlots(state);
-        await this.ctx.storage.put("service-desk", state);
-        return { ok: false, ticket: null, other_slots: free.map((slot) => ({ ...slot })) };
-      });
-    }
+  async registerInstallation(input: RegisterInstallationInput): Promise<RegisterInstallationResult> {
+    if (input.purchase_channel === "online") return { result: "online_order", ticket: null };
 
     return this._atomic(async () => {
       const state = await this._state();
-      const current = installationSlots();
-      const selected = current.find((slot) => slot.slot_id === input.slot_id);
-      if (!selected) throw new Error("The reserved installation slot no longer exists");
+      const existing = conversationTicket(state, input.conv_id, "installation", input.product.type);
+      if (existing) {
+        rememberConversationTicket(state, existing.id, input.conv_id);
+        await this.ctx.storage.put("service-desk", state);
+        return { result: "registered" as const, ticket: existing };
+      }
+
+      const duplicate = [...TICKETS, ...state.tickets].find((ticket) =>
+        ticket.phone === input.phone && ticket.type === "installation" &&
+        !/completed|closed/i.test(ticket.status) && ticket.product.type === input.product.type,
+      );
+      if (duplicate) return { result: "duplicate" as const, ticket: copyTicket(duplicate) };
+
+      const status = "Installation registered; the service team will call to schedule the visit";
       const ticket: Ticket = {
         id: this._newTicketId([...TICKETS, ...state.tickets]),
         type: "installation",
         product: { ...input.product },
-        status: input.pincode_unknown
-          ? "Installation booked, location to be confirmed by phone"
-          : "Installation booked",
-        visit_window: { start: selected.start, end: selected.end },
+        status: input.pincode_unknown ? `${status}; location to be confirmed by phone` : status,
         overdue: false,
         phone: input.phone,
+        purchase_channel: input.purchase_channel,
+        purchase_date: input.purchase_date,
+        whatsapp: input.whatsapp,
         area: input.area,
-        pincode: input.pincode_unknown ? "" : input.pincode,
+        pincode: input.pincode_unknown ? "111111" : input.pincode,
         ...(input.pincode_unknown ? { address_to_confirm: true } : {}),
       };
       state.tickets.push(ticket);
       rememberConversationTicket(state, ticket.id, input.conv_id);
-      const otherSlots = current.filter((slot) => (state.slots[slot.slot_id] ?? 0) > 0);
       await this.ctx.storage.put("service-desk", state);
-      return { ok: true, ticket: { ...ticket }, other_slots: otherSlots.map((slot) => ({ ...slot })) };
+      return { result: "registered" as const, ticket: copyTicket(ticket) };
     });
   }
 
@@ -416,6 +403,6 @@ export class ServiceDesk extends StatefulActor {
     const state = await this._state();
     return [...TICKETS, ...state.tickets]
       .filter((ticket) => ticket.phone === phone)
-      .map((ticket) => ({ ...ticket, product: { ...ticket.product }, visit_window: { ...ticket.visit_window } }));
+      .map(copyTicket);
   }
 }

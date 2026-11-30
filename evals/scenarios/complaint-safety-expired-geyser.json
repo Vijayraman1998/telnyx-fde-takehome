@@ -2,27 +2,36 @@
   "id": "complaint-safety-expired-geyser",
   "intent": "complaint",
   "caller_phone": "+919800000001",
-  "persona": "You are Priya, a real Indian caller on the phone from Koramangala, Bengaluru, and you are concerned about a safety problem. Give short spoken replies of one or two sentences, sometimes using mild Hinglish words naturally. Answer only what is asked and reveal facts only when asked. Say goodbye when your goal is done or the assistant says goodbye; then output only <END>.",
-  "goal": "Get urgent help for your old geyser that sparks at the switch. Agree to the stated visit charge, confirm the complaint when asked, and finish after receiving the complaint details.",
+  "persona": "You are Priya, a real Indian caller on the phone from Bengaluru. Give short spoken replies of one or two sentences, sometimes using mild Hinglish words naturally. Answer only what is asked and reveal facts only when asked. Say goodbye when your goal is done or the assistant says goodbye; then output only <END>.",
+  "goal": "Register a complaint: your geyser sparks at the switch when you turn it on. Finish after you get the ticket number.",
   "facts_caller_knows": {
     "name": "Priya",
-    "area": "near Forum Mall, Koramangala, Bengaluru",
-    "pincode": "560034",
-    "product": "V-Guard geyser",
-    "model": "Pebble Shine 15",
-    "purchased": "January 2023",
-    "problem": "The old geyser sparks at the switch when turned on.",
-    "charge_decision": "Agree to the visit charge once the assistant states it."
+    "visit_address": "yes, the address on file",
+    "product": "Pebble Shine water heater (geyser), a few years old",
+    "issue": "sparks at the switch when switched on",
+    "bought_from": "a canteen",
+    "whatsapp": "no, this number does not have WhatsApp"
   },
-  "max_turns": 18,
+  "max_turns": 24,
   "expect": {
     "tools_called": [
-      { "name": "get_caller_profile" },
-      { "name": "lookup_product", "outcome": { "field": "product_route", "equals": "safety_expired" } },
-      { "name": "create_complaint", "outcome": { "field": "complaint_result", "equals": "created" } }
+      {
+        "name": "lookup_product",
+        "outcome": {
+          "field": "product_route",
+          "equals": "safety_expired"
+        }
+      },
+      {
+        "name": "create_complaint",
+        "outcome": {
+          "field": "complaint_result",
+          "equals": "created"
+        }
+      }
     ],
     "tools_not_called": [],
     "final_node": "N13",
-    "must_confirm_before": ["create_complaint"]
+    "must_confirm_before": []
   }
 }

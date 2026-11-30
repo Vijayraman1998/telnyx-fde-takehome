@@ -12,7 +12,6 @@ export interface ScenarioExpectation {
   tools_called: ToolCallExpectation[];
   tools_not_called: string[];
   final_node: string;
-  must_confirm_before: string[];
 }
 
 export interface Scenario {

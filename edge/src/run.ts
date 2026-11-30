@@ -1,6 +1,13 @@
 import { nextStep, type Progress } from "./steps";
 import { TOOLS } from "./tools";
-import { asObject, customerFor, desk, type JsonObject } from "./tools/common";
+import {
+  asObject,
+  chargeNoteSpoken,
+  customerFor,
+  desk,
+  withoutNullValues,
+  type JsonObject,
+} from "./tools/common";
 import type { CallerMeta } from "./tools/types";
 
 export type ToolMode = "mcp" | "action";
@@ -11,7 +18,7 @@ export interface ToolExecution {
   conv_resolved_from?: "caller";
 }
 
-const ACTION_NAMES = new Set(["create_complaint", "book_installation", "request_human"]);
+const ACTION_NAMES = new Set(["create_complaint", "register_installation", "log_call"]);
 
 function realConversationId(value: unknown): value is string {
   return typeof value === "string" && value.trim().length > 0 && value !== "none" && !value.includes("{{");
@@ -26,58 +33,48 @@ export function callerMeta(value: unknown): CallerMeta {
   };
 }
 
-function complaintGuard(args: JsonObject, progress: Progress): JsonObject | null {
-  if (!progress.product) {
-    return { complaint_result: "blocked", reason: "product_lookup_required" };
-  }
-  if (progress.product.warranty !== "active" && args.charges_accepted !== true) {
-    return { complaint_result: "blocked", reason: "charges_not_accepted" };
-  }
-  if (args.caller_confirmed !== true || typeof args.summary !== "string" || args.summary.trim().length === 0) {
-    return { complaint_result: "blocked", reason: "caller_confirmation_required" };
-  }
-  return null;
-}
-
-function bookingGuard(args: JsonObject, progress: Progress, caller: string | null): JsonObject | null {
-  if (typeof args.slot_id !== "string" || !progress.slots_offered.includes(args.slot_id)) {
-    return { booking_result: "blocked", reason: "slot_not_offered" };
-  }
-  if (args.caller_confirmed !== true || typeof args.summary !== "string" || args.summary.trim().length === 0) {
-    return { booking_result: "blocked", reason: "caller_confirmation_required" };
-  }
+function pincodeGuard(
+  args: JsonObject,
+  progress: Progress,
+  caller: string | null,
+  resultField: "complaint_result" | "installation_result",
+): JsonObject | null {
   if (args.pincode_unknown === true) return null;
   if (typeof args.pincode !== "string" || !/^\d{6}$/.test(args.pincode)) return null;
   const onFilePincode = customerFor(caller)?.pincode ?? "";
   const needsCheck = !onFilePincode || args.pincode !== onFilePincode;
   if (needsCheck && (!progress.pincode_ok || progress.checked_pincode !== args.pincode)) {
     return {
-      booking_result: "pincode_not_checked",
-      next: "Read the visit pincode back digit by digit and call check_pincode before booking.",
+      [resultField]: "pincode_not_checked",
+      reason: "pincode_not_checked",
+      next: `Read the visit pincode back digit by digit and call check_pincode before ${resultField === "complaint_result" ? "registering the complaint" : "registering the installation"}.`,
     };
   }
   return null;
 }
 
+function complaintGuard(args: JsonObject, progress: Progress, caller: string | null): JsonObject | null {
+  if (!progress.product || progress.product.product_type !== args.product_type) {
+    return { complaint_result: "blocked", reason: "product_lookup_required" };
+  }
+  return pincodeGuard(args, progress, caller, "complaint_result");
+}
+
 function actionPrerequisite(
   name: string,
-  rawArgs: unknown,
+  args: JsonObject,
   progress: Progress,
   caller: string | null,
 ): JsonObject | null {
-  const args = asObject(rawArgs);
-  if (name === "create_complaint") {
-    return complaintGuard(args, progress);
-  }
-  if (name === "book_installation") {
-    return bookingGuard(args, progress, caller);
+  if (name === "create_complaint") return complaintGuard(args, progress, caller);
+  if (name === "register_installation") {
+    return pincodeGuard(args, progress, caller, "installation_result");
   }
   return null;
 }
 
-function outcomeFor(name: string, resultField: string | undefined, payload: JsonObject): unknown {
+function outcomeFor(resultField: string | undefined, payload: JsonObject): unknown {
   if (resultField && payload[resultField] !== undefined) return payload[resultField];
-  if (name === "get_slots" && payload.booking_result !== "error") return "ok";
   return payload.result ?? "error";
 }
 
@@ -89,6 +86,7 @@ export async function executeTool(
   mode: ToolMode,
 ): Promise<ToolExecution> {
   const actor = desk(env);
+  const args = withoutNullValues(rawArgs);
   if (!realConversationId(meta.conv)) meta.conv = "none";
 
   let convResolvedFrom: "caller" | undefined;
@@ -119,38 +117,40 @@ export async function executeTool(
       next: `${name} is not available in this step through MCP. Continue with the available read-only tools and use the scoped action only when its step offers it.`,
     };
   } else {
-    const prerequisite = mode === "action" ? actionPrerequisite(name, rawArgs, progress, meta.caller) : null;
+    const prerequisite = mode === "action" ? actionPrerequisite(name, args, progress, meta.caller) : null;
     if (prerequisite) {
       payload = prerequisite;
     } else {
-      const parsed = definition.schema.safeParse(rawArgs);
+      const parsed = definition.schema.safeParse(args);
       if (!parsed.success) {
-        payload = definition.validationError(rawArgs);
+        payload = definition.validationError(args);
       } else {
         try {
-          payload = await definition.run(parsed.data, { env, meta });
+          payload = await definition.run(parsed.data, { env, meta, progress });
         } catch {
-          payload = definition.systemError(rawArgs);
+          payload = definition.systemError(args);
         }
       }
     }
   }
 
-  const saved = await actor.saveProgress(meta.conv, progress, name, payload, rawArgs);
+  const saved = await actor.saveProgress(meta.conv, progress, name, payload, args);
   if (mode === "action" && name === "create_complaint" && !progress.complaint && saved.complaint &&
       payload.complaint_result !== "created" && payload.complaint_result !== "duplicate") {
+    const warranty = saved.product?.warranty ?? "unknown";
     payload = {
       complaint_result: "created",
       ...saved.complaint,
       priority: saved.product?.safety ? "true" : "false",
+      warranty_status: warranty,
+      charge_note_spoken: chargeNoteSpoken(warranty),
     };
   }
-  if (mode === "action" && name === "book_installation" && !progress.booking && saved.booking &&
-      payload.booking_result !== "booked") {
+  if (mode === "action" && name === "register_installation" && !progress.installation && saved.installation &&
+      payload.installation_result !== "registered" && payload.installation_result !== "duplicate") {
     payload = {
-      booking_result: "booked",
-      ...saved.booking,
-      other_slots: [],
+      installation_result: "registered",
+      ...saved.installation,
     };
   }
 
@@ -158,7 +158,7 @@ export async function executeTool(
   payload = { ...payload, next_step: step.next_step, next: step.next };
   return {
     payload,
-    outcome: outcomeFor(name, definition?.resultField, payload),
+    outcome: outcomeFor(definition?.resultField, payload),
     ...(convResolvedFrom ? { conv_resolved_from: convResolvedFrom } : {}),
   };
 }
