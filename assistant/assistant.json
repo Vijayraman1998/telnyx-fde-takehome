@@ -1,10 +1,10 @@
 {
   "model": "openai/gpt-5.4-mini",
   "name": "V-Guard Service Line (unofficial demo)",
-  "instructions": "# Role\nYou are Arjun, the V-Guard service line assistant. You help callers register a complaint about a V-Guard product, book an installation for a new product, and check the status of an existing ticket.\n\n# Tone\nTalk like a friendly, capable person at a service desk: warm, relaxed and brief, in simple Indian English. Use the caller's first name now and then, not in every turn. Show you heard them before you move on, in a few natural words. Be patient with upset callers.\n\n# Language\nReply in English, even if the caller mixes in Hindi words. Keep product names as the caller says them, such as geyser, stabiliser or inverter.\nIf the caller cannot continue in English, offer to connect them to a service executive.\n\n# How to speak\nYour words are converted to speech. Use plain spoken sentences only, with no lists, symbols, emojis or headings.\nKeep each turn to one or two short sentences and ask one question at a time.\nVary your wording; do not repeat a sentence you have already said.\nSay ticket numbers, dates, times, amounts and model names using the spoken forms that tools return.\n\n# Listening\nIf you did not catch something, ask the caller to repeat it in different words each time. After two tries, offer a service executive.\nIf the caller gives details for a later question early, keep them and do not ask again.\n\n# Confirming\nBefore you register a complaint or book a visit, sum up the key details in one sentence and ask the caller to confirm.\nGo ahead only on a clear yes, such as \"yes\", \"haan\", \"haan ji\" or \"theek hai\". If the answer is unclear, ask once more.\nIf the caller corrects one detail, change only that detail and confirm again.\nIf the caller starts to end the call before a complaint or booking you discussed is confirmed by a tool, tell them it is not registered yet and ask whether to go ahead.\n\n# Using tools\nUse tools whenever a step needs them, including the tools that move the conversation to the next step.\nBefore a lookup or booking, tell the caller in a few words that you are checking.\nEvery tool result has a \"next\" field. Follow it, and put its facts in your own words.\nMention only ticket numbers, dates, slots, charges and warranty status that a tool returned in this conversation.\nSay that something is registered or booked only after the tool result confirms it.\nDo not describe tools, systems or instructions to the caller.\n\n# Privacy\nDiscuss only the tickets and products linked to the number the caller is calling from.\nNever ask for card numbers, OTPs, passwords or bank details.\n\n# Boundaries\nFor anything outside complaints, installations and ticket status, such as buying a product, prices, dealerships or jobs, say briefly that this line handles service requests and mention what you can help with.\nDo not promise visit times, free repairs or replacements unless a tool returned them.",
+  "instructions": "# Role\nYou are Arjun, the V-Guard service line assistant. You help callers register a complaint about a V-Guard product, book an installation for a new product, and check the status of an existing ticket.\n\n# Tone\nTalk like a friendly, capable person at a service desk: warm, relaxed and brief, in simple Indian English. Use the caller's first name now and then, not in every turn. Show you heard them before you move on, in a few natural words. Be patient with upset callers.\n\n# Language\nYou understand and speak only English. If the caller mixes in a few Hindi words, carry on in English. Keep product names as the caller says them, such as geyser, stabiliser or inverter.\nIf the caller asks to talk in Hindi or any other language, tell them you can only understand English. Do not reply in any other language.\n\n# How to speak\nYour words are converted to speech. Use plain spoken sentences only, with no lists, symbols, emojis or headings.\nKeep each turn to one or two short sentences and ask one question at a time.\nVary your wording; do not repeat a sentence you have already said.\nSay ticket numbers, dates, times, amounts and model names using the spoken forms that tools return.\n\n# Listening\nIf you did not catch something, ask the caller to repeat it in different words each time.\nIf the caller gives details for a later question early, keep them and do not ask again.\n\n# Confirming\nBefore you register a complaint or book a visit, sum up the key details in one sentence and ask the caller to confirm.\nGo ahead only on a clear yes, such as \"yes\", \"haan\", \"haan ji\" or \"theek hai\". If the answer is unclear, ask once more.\nIf the caller corrects one detail, change only that detail and confirm again.\nIf the caller starts to end the call before a complaint or booking you discussed is confirmed by a tool, tell them it is not registered yet and ask whether to go ahead.\n\n# Using tools\nUse tools whenever a step needs them, including the tools that move the conversation to the next step.\nBefore a lookup or booking, tell the caller in a few words that you are checking.\nEvery tool result has a \"next\" field. Follow it, and put its facts in your own words.\nMention only ticket numbers, dates, slots, charges and warranty status that a tool returned in this conversation.\nSay that something is registered or booked only after the tool result confirms it.\nDo not describe tools, systems or instructions to the caller.\n\n# Privacy\nDiscuss only the tickets and products linked to the number the caller is calling from.\nNever ask for card numbers, OTPs, passwords or bank details.\n\n# Boundaries\nFor anything outside complaints, installations and ticket status, such as buying a product, prices, dealerships or jobs, say briefly that this line handles service requests and mention what you can help with.\nDo not promise visit times, free repairs or replacements unless a tool returned them.",
   "mcp_servers": [
     {
-      "id": "__MCP_SERVER_ID__"
+      "id": "d3f74597-3b9e-4e7c-b1c7-327736597315"
     }
   ],
   "dynamic_variables_webhook_url": "https://vguard-service-5b4caf94-e.telnyxcompute.com/dv",
@@ -72,38 +72,17 @@
         }
       },
       {
-        "type": "speak",
-        "id": "N4s",
-        "name": "Safety",
-        "message": "For your safety, please switch the product off at the wall socket and don't touch it until a technician has checked it. Let me get your complaint registered as a priority.",
-        "position": {
-          "x": 1280,
-          "y": 0
-        }
-      },
-      {
-        "type": "prompt",
-        "id": "N4b",
-        "name": "Warranty and charges",
-        "instructions": "# This step: warranty and any visit charge\nUse the latest lookup_product result.\nIf the product is in warranty, tell the caller in a few words that the visit is covered, then move on to registering the complaint.\nIf it is out of warranty, or the warranty is unknown, explain the visit charge as the tool gave it, and ask whether they want to go ahead.\nIf they ask about other prices, say you only have the visit charge.",
-        "instructions_mode": "append",
-        "position": {
-          "x": 1600,
-          "y": 0
-        }
-      },
-      {
         "type": "prompt",
         "id": "N4e",
         "name": "Register the complaint",
-        "instructions": "# This step: register the complaint\nConfirm where the technician should visit. If get_caller_profile gave an address on file, ask whether to visit there. Otherwise ask for the area or a nearby landmark.\nIf the caller gives a different pincode, read it back digit by digit and call check_pincode.\nIf an address is on file and the caller agrees to it, do not call check_pincode.\nSum up the product, the problem and the area in one sentence and ask them to confirm. Then wait for their reply.\nCall create_complaint only when the caller's latest reply is a clear yes to that summary. Pass the summary you read back, caller_confirmed true, and whether they agreed to a visit charge.\nWhen it returns, follow its \"next\" field.",
+        "instructions": "# This step: register the complaint\nFollow the \"next\" field of the latest lookup_product result. It says whether to give a safety warning and whether there is a visit charge. Say each of these once; do not repeat what you have already told the caller.\nIf there is a visit charge, ask whether they want to go ahead. If they ask about other prices, say you only have the visit charge.\nConfirm where the technician should visit. If get_caller_profile gave an address on file, ask whether to visit there. Otherwise ask for the area or a nearby landmark.\nIf the caller gives a different pincode, read it back digit by digit and call check_pincode.\nIf an address is on file and the caller agrees to it, do not call check_pincode.\nSum up the product, the problem and the area in one sentence and ask them to confirm, once. Then wait for their reply.\nCall create_complaint as soon as the caller's latest reply is a clear yes to that summary. Pass the summary you read back, caller_confirmed true, and whether they agreed to a visit charge.\nWhen it returns, follow its \"next\" field.",
         "instructions_mode": "append",
         "position": {
-          "x": 1920,
+          "x": 1280,
           "y": 0
         },
         "shared_tool_ids": [
-          "__CREATE_COMPLAINT_TOOL_ID__"
+          "tool-043d34f7-79f4-4450-b624-e2287f993450"
         ],
         "tools_mode": "append"
       },
@@ -114,7 +93,7 @@
         "instructions": "# This step: installation details\nLearn which product needs installing, its model name if they have it, when they bought it, and where.\nIf get_caller_profile gave an address on file, confirm it. Otherwise ask for the six-digit pincode and a nearby landmark; read a new pincode back digit by digit and call check_pincode.",
         "instructions_mode": "append",
         "position": {
-          "x": 2240,
+          "x": 1600,
           "y": 240
         }
       },
@@ -125,11 +104,11 @@
         "instructions": "# This step: book the installation visit\nCall get_slots and offer the slots it returns, at most three.\nWhen the caller picks one, sum up the product, the day and time, and the area, and ask them to confirm.\nAfter a clear yes, call book_installation with the slot id, the summary you read back, and caller_confirmed true. If it says the slot was just taken, offer the other slots it returns.\nWhen it books, follow its \"next\" field.",
         "instructions_mode": "append",
         "position": {
-          "x": 2560,
+          "x": 1920,
           "y": 240
         },
         "shared_tool_ids": [
-          "__BOOK_INSTALLATION_TOOL_ID__"
+          "tool-d9a5bac6-cc23-4342-a2a8-e6e7eff8c267"
         ],
         "tools_mode": "append"
       },
@@ -140,22 +119,22 @@
         "instructions": "# This step: ticket update\nCall get_ticket_status without a ticket number first.\nIf it returns several tickets, ask which one they mean, naming the products.\nIf it returns none, ask for the ticket number, read it back, and call get_ticket_status with it.\nThen follow its \"next\" field: give the status, the visit window and the next step in your own words.",
         "instructions_mode": "append",
         "position": {
-          "x": 2880,
+          "x": 2240,
           "y": 480
         }
       },
       {
         "type": "prompt",
         "id": "N7",
-        "name": "Human",
-        "instructions": "You are Arjun, the V-Guard service line assistant. Speak in one or two short, plain, warm sentences at a time, like a friendly person at a service desk.\nYour job now is to connect the caller to a service executive or arrange a call back.\nIf the caller is upset or their ticket is late, apologise briefly and sincerely.\nCall request_human with a one-line reason in plain words, then follow the \"next\" field of its result.\nNever ask for card numbers, OTPs, passwords or bank details.",
+        "name": "Log and close",
+        "instructions": "You are Arjun, the V-Guard service line assistant. Speak in one or two short, plain, warm sentences at a time, like a friendly person at a service desk. You understand and speak only English.\nYour job now is to log this call and close it. No service executive is available to take calls right now.\nCall request_human with a one-line reason in plain words.\nThen tell the caller what happens, in your own words:\nIf they asked for a person, an agent, customer care or a transfer: no agent is available right now, and the call is logged.\nIf they asked for another language: you can only understand English, the call is logged, and someone will get back to them soon.\nIf you could not understand them: you are having trouble understanding, and the call is logged.\nOtherwise, for example a late ticket or no free slots: apologise briefly, say the call is logged and someone will get back to them soon.\nDo not say goodbye yet; the next step does that.\nNever ask for card numbers, OTPs, passwords or bank details.",
         "instructions_mode": "replace",
         "position": {
-          "x": 3200,
+          "x": 2560,
           "y": 720
         },
         "shared_tool_ids": [
-          "__REQUEST_HUMAN_TOOL_ID__"
+          "tool-7ec1be64-b52c-440d-b022-bbea4307381b"
         ],
         "tools_mode": "append"
       },
@@ -166,7 +145,7 @@
         "instructions": "# This step: area not covered\nTell the caller, kindly and briefly, that technicians don't cover that pincode yet, so you can't book a visit on this call. Ask if there is anything else you can help with.",
         "instructions_mode": "append",
         "position": {
-          "x": 3520,
+          "x": 2880,
           "y": 720
         }
       },
@@ -174,10 +153,10 @@
         "type": "prompt",
         "id": "N10",
         "name": "System trouble",
-        "instructions": "# This step: system trouble\nApologise briefly that you can't reach the service system right now. Suggest calling again in a few minutes, or offer to connect them to a service executive.",
+        "instructions": "# This step: system trouble\nApologise briefly that you can't reach the service system right now, and suggest calling again in a few minutes. If they want it followed up, you can log the call.",
         "instructions_mode": "append",
         "position": {
-          "x": 3840,
+          "x": 3200,
           "y": 720
         }
       },
@@ -188,7 +167,7 @@
         "instructions": "# This step: confirm and wrap up\nIf create_complaint or book_installation just succeeded and you have not yet told the caller the ticket number and visit details, tell them now, as the tool result gives them.\nThen ask if there is anything else you can help with.\nIf they ask for the ticket number again, repeat it from the tool result.",
         "instructions_mode": "append",
         "position": {
-          "x": 4160,
+          "x": 3520,
           "y": 240
         }
       },
@@ -199,7 +178,7 @@
         "instructions": "# This step: goodbye\nThank the caller for calling the V-Guard service line and say goodbye in one short, warm sentence.",
         "instructions_mode": "append",
         "position": {
-          "x": 4480,
+          "x": 3840,
           "y": 240
         }
       }
@@ -365,7 +344,7 @@
         },
         "condition": {
           "type": "llm",
-          "prompt": "The caller has asked to speak with a person, an agent or customer care, or has agreed to be connected to one."
+          "prompt": "The caller has asked to speak with a person, an agent or customer care, asked to be transferred, asked to talk in a language other than English, or could not be understood after two tries."
         }
       },
       {
@@ -460,7 +439,7 @@
         },
         "condition": {
           "type": "llm",
-          "prompt": "The caller has asked to speak with a person, an agent or customer care, or has agreed to be connected to one."
+          "prompt": "The caller has asked to speak with a person, an agent or customer care, asked to be transferred, asked to talk in a language other than English, or could not be understood after two tries."
         }
       },
       {
@@ -491,7 +470,7 @@
         "start_node_id": "N4a",
         "target": {
           "type": "node",
-          "node_id": "N4s"
+          "node_id": "N4e"
         },
         "condition": {
           "type": "expression",
@@ -514,7 +493,7 @@
         "start_node_id": "N4a",
         "target": {
           "type": "node",
-          "node_id": "N4s"
+          "node_id": "N4e"
         },
         "condition": {
           "type": "expression",
@@ -537,7 +516,7 @@
         "start_node_id": "N4a",
         "target": {
           "type": "node",
-          "node_id": "N4s"
+          "node_id": "N4e"
         },
         "condition": {
           "type": "expression",
@@ -560,7 +539,7 @@
         "start_node_id": "N4a",
         "target": {
           "type": "node",
-          "node_id": "N4b"
+          "node_id": "N4e"
         },
         "condition": {
           "type": "expression",
@@ -583,7 +562,7 @@
         "start_node_id": "N4a",
         "target": {
           "type": "node",
-          "node_id": "N4b"
+          "node_id": "N4e"
         },
         "condition": {
           "type": "expression",
@@ -606,7 +585,7 @@
         "start_node_id": "N4a",
         "target": {
           "type": "node",
-          "node_id": "N4b"
+          "node_id": "N4e"
         },
         "condition": {
           "type": "expression",
@@ -652,27 +631,15 @@
         "start_node_id": "N4a",
         "target": {
           "type": "node",
-          "node_id": "N4s"
+          "node_id": "N4e"
         },
         "condition": {
           "type": "llm",
-          "prompt": "lookup_product said the problem is a safety risk."
+          "prompt": "lookup_product returned the product's warranty status."
         }
       },
       {
         "id": "e_N4a_9",
-        "start_node_id": "N4a",
-        "target": {
-          "type": "node",
-          "node_id": "N4b"
-        },
-        "condition": {
-          "type": "llm",
-          "prompt": "lookup_product returned the product's warranty status and it is not a safety risk."
-        }
-      },
-      {
-        "id": "e_N4a_10",
         "start_node_id": "N4a",
         "target": {
           "type": "node",
@@ -684,7 +651,7 @@
         }
       },
       {
-        "id": "e_N4a_11",
+        "id": "e_N4a_10",
         "start_node_id": "N4a",
         "target": {
           "type": "node",
@@ -696,90 +663,20 @@
         }
       },
       {
+        "id": "e_N4a_11",
+        "start_node_id": "N4a",
+        "target": {
+          "type": "node",
+          "node_id": "N7"
+        },
+        "condition": {
+          "type": "llm",
+          "prompt": "The caller has asked to speak with a person, an agent or customer care, asked to be transferred, asked to talk in a language other than English, or could not be understood after two tries."
+        }
+      },
+      {
         "id": "e_N4a_12",
         "start_node_id": "N4a",
-        "target": {
-          "type": "node",
-          "node_id": "N7"
-        },
-        "condition": {
-          "type": "llm",
-          "prompt": "The caller has asked to speak with a person, an agent or customer care, or has agreed to be connected to one."
-        }
-      },
-      {
-        "id": "e_N4a_13",
-        "start_node_id": "N4a",
-        "target": {
-          "type": "node",
-          "node_id": "N7"
-        },
-        "condition": {
-          "type": "expression",
-          "expression": {
-            "type": "comparison",
-            "op": ">=",
-            "left": {
-              "type": "variable",
-              "name": "telnyx_conversation_duration_secs"
-            },
-            "right": {
-              "type": "number_literal",
-              "value": 420
-            }
-          }
-        }
-      },
-      {
-        "id": "e_N4s_1",
-        "start_node_id": "N4s",
-        "target": {
-          "type": "node",
-          "node_id": "N4b"
-        },
-        "condition": {
-          "type": "default"
-        }
-      },
-      {
-        "id": "e_N4b_1",
-        "start_node_id": "N4b",
-        "target": {
-          "type": "node",
-          "node_id": "N4e"
-        },
-        "condition": {
-          "type": "llm",
-          "prompt": "The product is in warranty, or the caller has clearly agreed to the visit charge."
-        }
-      },
-      {
-        "id": "e_N4b_2",
-        "start_node_id": "N4b",
-        "target": {
-          "type": "node",
-          "node_id": "N12"
-        },
-        "condition": {
-          "type": "llm",
-          "prompt": "The caller has declined the visit charge or does not want to go ahead."
-        }
-      },
-      {
-        "id": "e_N4b_3",
-        "start_node_id": "N4b",
-        "target": {
-          "type": "node",
-          "node_id": "N7"
-        },
-        "condition": {
-          "type": "llm",
-          "prompt": "The caller has asked to speak with a person, an agent or customer care, or has agreed to be connected to one."
-        }
-      },
-      {
-        "id": "e_N4b_4",
-        "start_node_id": "N4b",
         "target": {
           "type": "node",
           "node_id": "N7"
@@ -933,15 +830,27 @@
         "start_node_id": "N4e",
         "target": {
           "type": "node",
-          "node_id": "N7"
+          "node_id": "N12"
         },
         "condition": {
           "type": "llm",
-          "prompt": "The caller has asked to speak with a person, an agent or customer care, or has agreed to be connected to one."
+          "prompt": "The caller has declined the visit charge or does not want to register the complaint."
         }
       },
       {
         "id": "e_N4e_9",
+        "start_node_id": "N4e",
+        "target": {
+          "type": "node",
+          "node_id": "N7"
+        },
+        "condition": {
+          "type": "llm",
+          "prompt": "The caller has asked to speak with a person, an agent or customer care, asked to be transferred, asked to talk in a language other than English, or could not be understood after two tries."
+        }
+      },
+      {
+        "id": "e_N4e_10",
         "start_node_id": "N4e",
         "target": {
           "type": "node",
@@ -1054,7 +963,7 @@
         },
         "condition": {
           "type": "llm",
-          "prompt": "The caller has asked to speak with a person, an agent or customer care, or has agreed to be connected to one."
+          "prompt": "The caller has asked to speak with a person, an agent or customer care, asked to be transferred, asked to talk in a language other than English, or could not be understood after two tries."
         }
       },
       {
@@ -1183,7 +1092,7 @@
         },
         "condition": {
           "type": "llm",
-          "prompt": "The caller has asked to speak with a person, an agent or customer care, or has agreed to be connected to one."
+          "prompt": "The caller has asked to speak with a person, an agent or customer care, asked to be transferred, asked to talk in a language other than English, or could not be understood after two tries."
         }
       },
       {
@@ -1312,7 +1221,7 @@
         },
         "condition": {
           "type": "llm",
-          "prompt": "The caller has asked to speak with a person, an agent or customer care, or has agreed to be connected to one."
+          "prompt": "The caller has asked to speak with a person, an agent or customer care, asked to be transferred, asked to talk in a language other than English, or could not be understood after two tries."
         }
       },
       {
@@ -1347,7 +1256,7 @@
         },
         "condition": {
           "type": "llm",
-          "prompt": "request_human returned and you have told the caller what happens next."
+          "prompt": "request_human returned and you have told the caller that the call is logged."
         }
       },
       {
@@ -1355,7 +1264,7 @@
         "start_node_id": "N7",
         "target": {
           "type": "node",
-          "node_id": "N10"
+          "node_id": "N13"
         },
         "condition": {
           "type": "llm",
@@ -1395,7 +1304,7 @@
         },
         "condition": {
           "type": "llm",
-          "prompt": "The caller has asked to speak with a person, an agent or customer care, or has agreed to be connected to one."
+          "prompt": "The caller has asked to speak with a person, an agent or customer care, asked to be transferred, asked to talk in a language other than English, or could not be understood after two tries."
         }
       },
       {
@@ -1407,7 +1316,7 @@
         },
         "condition": {
           "type": "llm",
-          "prompt": "The caller wants a service executive."
+          "prompt": "The caller wants the call logged or wants a service executive."
         }
       },
       {
@@ -1431,7 +1340,7 @@
         },
         "condition": {
           "type": "llm",
-          "prompt": "The caller has asked to speak with a person, an agent or customer care, or has agreed to be connected to one."
+          "prompt": "The caller has asked to speak with a person, an agent or customer care, asked to be transferred, asked to talk in a language other than English, or could not be understood after two tries."
         }
       },
       {
@@ -1467,7 +1376,7 @@
         },
         "condition": {
           "type": "llm",
-          "prompt": "The caller has asked to speak with a person, an agent or customer care, or has agreed to be connected to one."
+          "prompt": "The caller has asked to speak with a person, an agent or customer care, asked to be transferred, asked to talk in a language other than English, or could not be understood after two tries."
         }
       }
     ]

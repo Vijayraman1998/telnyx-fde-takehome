@@ -86,3 +86,19 @@ and succeeded. Every MCP call carried the real id via `extra_meta`. Direct calls
 the block.
 **Root cause.** Telnyx did not fill `{{telnyx_conversation_id}}` in the webhook tool's `preset_body_fields` on that
 call; the server then used the template text as a new conversation with no progress. The guard behaved as designed.
+
+## P10. Safety warning said twice (run 4 geyser)
+**Evidence.** The bot warned after `lookup_product` (its `next` asks for the warning), then the N4s speak node played the
+same warning a turn later.
+**Root cause.** Two owners for one message: the tool's `next` and the N4s speak node. On chat N4s fires after the edge,
+so it always lands after the bot's own warning.
+
+## P11. Caller asked to confirm twice (run 4 geyser)
+**Evidence.** The caller said yes at 14:51:32; the next MCP call carried `_meta.node: "N4b"`. The bot re-ran
+`lookup_product` (N4b said "use the latest lookup_product result") and said the complaint was "not registered yet".
+`create_complaint` ran one turn later, at N4e.
+**Root cause.** Tool `next` texts carry the bot from lookup to confirm in two turns, but the flow needed three hops
+(N4a, N4s, N4b, N4e) to reach the only step that has `create_complaint`.
+**Fix for P10 and P11.** N4s and N4b removed; N4a routes straight to N4e, which now handles the visit charge and a
+decline. The tool `next` is the only source of the safety line. Run 5 geyser: one warning, one yes, complaint
+registered at N4e on the first try.

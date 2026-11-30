@@ -142,44 +142,16 @@ When you know the product and the problem, call lookup_product with the product 
 ```
 
 ```edges
-expr: product_route == "safety_active" -> N4s
-expr: product_route == "safety_expired" -> N4s
-expr: product_route == "safety_unknown" -> N4s
-expr: product_route == "active" -> N4b
-expr: product_route == "expired" -> N4b
-expr: product_route == "unknown" -> N4b
+expr: product_route == "safety_active" -> N4e
+expr: product_route == "safety_expired" -> N4e
+expr: product_route == "safety_unknown" -> N4e
+expr: product_route == "active" -> N4e
+expr: product_route == "expired" -> N4e
+expr: product_route == "unknown" -> N4e
 expr: product_route == "error" -> N10
-llm: lookup_product said the problem is a safety risk. -> N4s
-llm: lookup_product returned the product's warranty status and it is not a safety risk. -> N4b
+llm: lookup_product returned the product's warranty status. -> N4e
 llm: lookup_product reported a system error. -> N10
 llm: The caller has said they do not want to register a complaint after all. -> N12
-human
-duration
-```
-
-## N4s [speak] Safety
-
-```text
-For your safety, please switch the product off at the wall socket and don't touch it until a technician has checked it. Let me get your complaint registered as a priority.
-```
-
-```edges
-default -> N4b
-```
-
-## N4b [prompt] Warranty and charges
-
-```text
-# This step: warranty and any visit charge
-Use the latest lookup_product result.
-If the product is in warranty, tell the caller in a few words that the visit is covered, then move on to registering the complaint.
-If it is out of warranty, or the warranty is unknown, explain the visit charge as the tool gave it, and ask whether they want to go ahead.
-If they ask about other prices, say you only have the visit charge.
-```
-
-```edges
-llm: The product is in warranty, or the caller has clearly agreed to the visit charge. -> N4e
-llm: The caller has declined the visit charge or does not want to go ahead. -> N12
 human
 duration
 ```
@@ -188,11 +160,13 @@ duration
 
 ```text
 # This step: register the complaint
+Follow the "next" field of the latest lookup_product result. It says whether to give a safety warning and whether there is a visit charge. Say each of these once; do not repeat what you have already told the caller.
+If there is a visit charge, ask whether they want to go ahead. If they ask about other prices, say you only have the visit charge.
 Confirm where the technician should visit. If get_caller_profile gave an address on file, ask whether to visit there. Otherwise ask for the area or a nearby landmark.
 If the caller gives a different pincode, read it back digit by digit and call check_pincode.
 If an address is on file and the caller agrees to it, do not call check_pincode.
-Sum up the product, the problem and the area in one sentence and ask them to confirm. Then wait for their reply.
-Call create_complaint only when the caller's latest reply is a clear yes to that summary. Pass the summary you read back, caller_confirmed true, and whether they agreed to a visit charge.
+Sum up the product, the problem and the area in one sentence and ask them to confirm, once. Then wait for their reply.
+Call create_complaint as soon as the caller's latest reply is a clear yes to that summary. Pass the summary you read back, caller_confirmed true, and whether they agreed to a visit charge.
 When it returns, follow its "next" field.
 ```
 
@@ -204,6 +178,7 @@ expr: pincode_serviceable == "false" -> N9
 llm: create_complaint returned a ticket number, or said there is already an open complaint for this product. -> N12
 llm: check_pincode said the new pincode is not serviceable. -> N9
 llm: create_complaint or check_pincode reported a system error. -> N10
+llm: The caller has declined the visit charge or does not want to register the complaint. -> N12
 human
 duration
 ```

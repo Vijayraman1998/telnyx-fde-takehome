@@ -109,7 +109,7 @@
     "timeout_ms": 8000,
     "webhook": {
       "name": "request_human",
-      "description": "Connect the caller to a service executive or arrange a call back.",
+      "description": "Use to log the call with a one-line reason when the caller wants a person or a transfer, asks for another language, cannot be understood, or has a problem this line cannot solve on the call.",
       "url": "https://vguard-service-5b4caf94-e.telnyxcompute.com/actions/request_human",
       "method": "POST",
       "body_parameters": {
