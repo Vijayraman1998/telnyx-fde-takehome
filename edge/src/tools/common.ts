@@ -2,7 +2,7 @@ import { CATALOG, CUSTOMERS, type CatalogProduct, type Customer, type CustomerPr
 
 export type JsonObject = Record<string, unknown>;
 
-export const SYSTEM_ERROR_NEXT = "Apologise that the service system is unavailable, then suggest calling again in a few minutes or offer a service executive.";
+export const SYSTEM_ERROR_NEXT = "Apologise that the service system is unavailable and suggest calling again in a few minutes; offer to log the call.";
 
 export function asObject(value: unknown): JsonObject {
   return typeof value === "object" && value !== null && !Array.isArray(value)

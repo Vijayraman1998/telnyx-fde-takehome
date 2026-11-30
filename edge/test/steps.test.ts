@@ -86,7 +86,7 @@ test("get_slots returns confirm_and_book only when slots were offered", () => {
   });
   assert.equal(result.next_step, "confirm_and_book");
   assert.match(result.next, /Offer up to three slots/);
-  assert.equal(nextStep(initial, "get_slots", { slots: [] }).next_step, "connect_human");
+  assert.equal(nextStep(initial, "get_slots", { slots: [] }).next_step, "log_and_close");
   const invalid = nextStep(initial, "get_slots", {
     slots: [],
     booking_result: "error",
@@ -146,10 +146,12 @@ test("book_installation handles guards, success, slot contention and validation"
   assert.equal(contention.next_step, "offer_slots");
   assert.match(contention.next, /call get_slots again/);
   assert.match(contention.next, /only the newly returned slots/);
-  assert.equal(nextStep(initial, "book_installation", {
+  const unavailable = nextStep(initial, "book_installation", {
     booking_result: "slot_taken",
     other_slots: [],
-  }).next_step, "connect_human");
+  });
+  assert.equal(unavailable.next_step, "log_and_close");
+  assert.match(unavailable.next, /log the call so someone gets back to the caller/);
   assert.equal(nextStep(initial, "book_installation", { booking_result: "error" }).next_step, "offer_slots");
   assert.equal(nextStep({ ...initial, slots_offered: ["slot-1"] }, "book_installation", {
     booking_result: "error",
@@ -161,25 +163,34 @@ test("get_ticket_status handles normal, multiple, missing, overdue and invalid r
   assert.equal(nextStep(initial, "get_ticket_status", { ticket_result: "found" }).next_step, "give_status");
   assert.equal(nextStep(initial, "get_ticket_status", { ticket_result: "several" }).next_step, "give_status");
   assert.equal(nextStep(initial, "get_ticket_status", { ticket_result: "none" }).next_step, "give_status");
-  assert.equal(nextStep(initial, "get_ticket_status", {
+  const overdue = nextStep(initial, "get_ticket_status", {
     ticket_result: "found",
     ticket_overdue: "true",
-  }).next_step, "connect_human");
+  });
+  assert.equal(overdue.next_step, "log_and_close");
+  assert.equal(
+    overdue.next,
+    "Apologise that the ticket is overdue, give the returned status and visit window, and tell the caller you will log the call so someone gets back to them.",
+  );
   assert.equal(nextStep(initial, "get_ticket_status", { ticket_result: "error" }).next_step, "give_status");
 });
 
-test("request_human and system errors use their handoff and wrap-up branches", () => {
+test("request_human and system errors use their logging and wrap-up branches", () => {
   const initial = emptyProgress(NOW);
-  assert.equal(nextStep(initial, "request_human", { human_route: "transfer" }).next_step, "wrap_up");
-  assert.equal(nextStep(initial, "request_human", { human_route: "callback" }).next_step, "wrap_up");
-  assert.equal(nextStep(initial, "request_human", { human_route: "error" }).next_step, "connect_human");
+  const logged = nextStep(initial, "request_human", { human_route: "logged" });
+  assert.equal(logged.next_step, "wrap_up");
+  assert.match(logged.next, /call has been logged so someone gets back/);
+
+  const invalid = nextStep(initial, "request_human", { human_route: "error" });
+  assert.equal(invalid.next_step, "log_and_close");
+  assert.match(invalid.next, /call can be logged and someone gets back/);
 
   const system = nextStep(initial, "lookup_product", {
     product_route: "error",
-    next: "Apologise that the service system is unavailable, then suggest calling again in a few minutes or offer a service executive.",
+    next: "Apologise that the service system is unavailable and suggest calling again in a few minutes; offer to log the call so someone gets back to the caller.",
   });
-  assert.equal(system.next_step, "connect_human");
-  assert.match(system.next, /service executive/);
+  assert.equal(system.next_step, "log_and_close");
+  assert.match(system.next, /log the call so someone gets back/);
 });
 
 test("nextStep fallback covers unknown tools at each broad progress stage", () => {
@@ -232,9 +243,15 @@ test("applyToolResult updates all typed progress fields without mutating the pri
   const ticket = { ticket_id: "VG-123456", ticket_spoken: "spoken ticket", visit_spoken: "spoken visit" };
   progress = applyToolResult(progress, "create_complaint", { complaint_result: "created", ...ticket });
   progress = applyToolResult(progress, "book_installation", { booking_result: "booked", ...ticket });
-  progress = applyToolResult(progress, "request_human", { human_route: "transfer" });
+  progress = applyToolResult(
+    progress,
+    "request_human",
+    { human_route: "logged" },
+    { reason: "The caller needs help in another language" },
+  );
   assert.deepEqual(progress.complaint, ticket);
   assert.deepEqual(progress.booking, ticket);
-  assert.equal(progress.human_route, "transfer");
+  assert.equal(progress.human_route, "logged");
+  assert.equal(progress.logged_reason, "The caller needs help in another language");
   assert.equal(progress.updated_at, NOW);
 });

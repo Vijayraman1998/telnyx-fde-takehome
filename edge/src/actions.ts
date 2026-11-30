@@ -1,4 +1,4 @@
-import { executeTool } from "./run";
+import { callerMeta, executeTool } from "./run";
 import { asObject, type JsonObject } from "./tools/common";
 
 export interface ActionLogDetails {
@@ -8,6 +8,7 @@ export interface ActionLogDetails {
   caller?: string | null;
   outcome?: unknown;
   guard?: unknown;
+  conv_resolved_from?: "caller";
 }
 
 export async function handleAction(
@@ -18,11 +19,7 @@ export async function handleAction(
 ): Promise<Response> {
   const body = asObject(await req.json());
   const missingConversation = typeof body.conv !== "string" || body.conv.trim().length === 0;
-  const meta = {
-    caller: typeof body.caller === "string" && body.caller.length > 0 ? body.caller : null,
-    conv: missingConversation ? "none" : body.conv as string,
-    node: typeof body.node === "string" ? body.node : null,
-  };
+  const meta = callerMeta(body);
   const args = Object.fromEntries(Object.entries(body).filter(([key]) => !["conv", "caller", "node"].includes(key)));
   const execution = await executeTool(name, args, env, meta, "action");
   const payload: JsonObject = {
@@ -35,6 +32,7 @@ export async function handleAction(
   details.node = meta.node;
   details.caller = meta.caller;
   details.outcome = execution.outcome;
+  details.conv_resolved_from = execution.conv_resolved_from;
   details.guard = (payload.complaint_result === "blocked" || payload.booking_result === "blocked")
     ? payload.reason ?? "blocked"
     : null;

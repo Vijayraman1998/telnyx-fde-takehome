@@ -140,7 +140,7 @@ export const TOOLS: ToolDefinition[] = [
   }),
   define({
     name: "request_human",
-    description: "Use when the caller needs a service executive, an overdue ticket needs escalation, or the caller cannot continue with the automated service. Give a one-line reason for the handoff.",
+    description: "Use to log the call with a one-line reason when the caller wants a person or a transfer, asks for another language, cannot be understood, or has a problem this line cannot solve on the call.",
     inputSchema: {
       type: "object",
       properties: { reason: { type: "string" } },

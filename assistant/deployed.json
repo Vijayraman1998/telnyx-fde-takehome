@@ -1,10 +1,10 @@
 {
-  "assistant_id": "assistant-c0489076-18fe-4b5d-8399-5dfffe6e176a",
-  "mcp_server_id": "d3f74597-3b9e-4e7c-b1c7-327736597315",
+  "assistant_id": "__ASSISTANT_ID__",
+  "mcp_server_id": "__MCP_SERVER_ID__",
   "tool_ids": {
-    "create_complaint": "tool-043d34f7-79f4-4450-b624-e2287f993450",
-    "book_installation": "tool-d9a5bac6-cc23-4342-a2a8-e6e7eff8c267",
-    "request_human": "tool-7ec1be64-b52c-440d-b022-bbea4307381b"
+    "create_complaint": "__CREATE_COMPLAINT_TOOL_ID__",
+    "book_installation": "__BOOK_INSTALLATION_TOOL_ID__",
+    "request_human": "__REQUEST_HUMAN_TOOL_ID__"
   },
-  "pushed_at": "2026-11-30T13:40:36.796Z"
+  "pushed_at": "2026-11-30T14:32:46.388Z"
 }

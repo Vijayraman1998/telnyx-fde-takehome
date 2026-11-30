@@ -8,15 +8,20 @@ export type ToolMode = "mcp" | "action";
 export interface ToolExecution {
   payload: JsonObject;
   outcome: unknown;
+  conv_resolved_from?: "caller";
 }
 
 const ACTION_NAMES = new Set(["create_complaint", "book_installation", "request_human"]);
+
+function realConversationId(value: unknown): value is string {
+  return typeof value === "string" && value.trim().length > 0 && value !== "none" && !value.includes("{{");
+}
 
 export function callerMeta(value: unknown): CallerMeta {
   const meta = asObject(value);
   return {
     caller: typeof meta.caller === "string" && meta.caller.length > 0 ? meta.caller : null,
-    conv: typeof meta.conv === "string" && meta.conv.length > 0 ? meta.conv : "none",
+    conv: realConversationId(meta.conv) ? meta.conv : "none",
     node: typeof meta.node === "string" ? meta.node : null,
   };
 }
@@ -87,6 +92,20 @@ export async function executeTool(
   mode: ToolMode,
 ): Promise<ToolExecution> {
   const actor = desk(env);
+  if (!realConversationId(meta.conv)) meta.conv = "none";
+
+  let convResolvedFrom: "caller" | undefined;
+  if (mode === "action" && meta.conv === "none" && meta.caller) {
+    const resolved = await actor.latestConversationForCaller(meta.caller);
+    if (realConversationId(resolved)) {
+      meta.conv = resolved;
+      convResolvedFrom = "caller";
+    }
+  }
+  if (mode === "mcp" && meta.caller && realConversationId(meta.conv)) {
+    await actor.noteCallerConversation(meta.caller, meta.conv);
+  }
+
   const definition = TOOLS.find((tool) => tool.name === name);
   const isAction = ACTION_NAMES.has(name);
   const progress = await actor.session(meta.conv);
@@ -120,7 +139,7 @@ export async function executeTool(
     }
   }
 
-  const saved = await actor.saveProgress(meta.conv, progress, name, payload);
+  const saved = await actor.saveProgress(meta.conv, progress, name, payload, rawArgs);
   if (mode === "action" && name === "create_complaint" && !progress.complaint && saved.complaint &&
       payload.complaint_result !== "created" && payload.complaint_result !== "duplicate") {
     payload = {
@@ -140,5 +159,9 @@ export async function executeTool(
 
   const step = nextStep(progress, name, payload);
   payload = { ...payload, next_step: step.next_step, next: step.next };
-  return { payload, outcome: outcomeFor(name, definition?.resultField, payload) };
+  return {
+    payload,
+    outcome: outcomeFor(name, definition?.resultField, payload),
+    ...(convResolvedFrom ? { conv_resolved_from: convResolvedFrom } : {}),
+  };
 }

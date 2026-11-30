@@ -110,10 +110,11 @@ test("customer products and seeded tickets use spoken digit model names", async 
   const meeraTickets = await callTool(env, "get_ticket_status", {}, "+919800000004");
   assert.equal(meeraTickets.tickets[0].product_spoken, "Prime twelve fifty inverter");
 
-  const arjun = await callTool(env, "get_caller_profile", {}, "+919800000003");
-  assert.equal(arjun.products_on_file_spoken, "V E I four hundred Plus stabiliser");
-  const arjunTickets = await callTool(env, "get_ticket_status", {}, "+919800000003");
-  assert.equal(arjunTickets.tickets[0].product_spoken, "V E I four hundred Plus stabiliser");
+  const rahul = await callTool(env, "get_caller_profile", {}, "+919800000003");
+  assert.equal(rahul.first_name, "Rahul");
+  assert.equal(rahul.products_on_file_spoken, "V E I four hundred Plus stabiliser");
+  const rahulTickets = await callTool(env, "get_ticket_status", {}, "+919800000003");
+  assert.equal(rahulTickets.tickets[0].product_spoken, "V E I four hundred Plus stabiliser");
 });
 
 test("unregistered phone is a new caller", async () => {
@@ -388,6 +389,47 @@ test("create_complaint blocks before a product lookup, then creates and repeats 
   assert.equal(progress.product?.product_spoken, lookup.product_spoken);
   assert.equal(progress.complaint?.ticket_id, created.ticket_id);
   assert.equal(progress.pincode_ok, false);
+});
+
+test("an unfilled action conversation id resolves from the caller's latest MCP conversation", async () => {
+  const { env, actor } = fakeEnvironment();
+  const caller = "+919800000002";
+  await callTool(env, "lookup_product", {
+    product: "geyser",
+    problem: "It is not heating",
+    purchase_month: new Date().toISOString().slice(0, 7),
+  }, caller, "p9-conversation");
+
+  const result = await callAction(env, "create_complaint", {
+    product: "geyser",
+    problem: "It is not heating",
+    area: "Koramangala",
+    pincode: "560034",
+    charges_accepted: true,
+    caller_confirmed: true,
+    summary: "The geyser is not heating; send a technician to Koramangala.",
+  }, caller, "{{telnyx_conversation_id}}");
+  assert.notEqual(result.reason, "product_lookup_required");
+  assert.equal(result.complaint_result, "created");
+  assert.equal(await actor.latestConversationForCaller(caller), "p9-conversation");
+
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  const records = await actor.getCaptures("p9-conversation", 10) as Payload[];
+  const actionCapture = records.find((record) => record.kind === "action");
+  assert.ok(actionCapture);
+  assert.equal(actionCapture.conv, "p9-conversation");
+  assert.equal(actionCapture.conv_resolved_from, "caller");
+});
+
+test("an unfilled action conversation id without prior MCP activity still requires a product lookup", async () => {
+  const { env, storage } = fakeEnvironment();
+  const result = await callAction(env, "create_complaint", {}, "+919800000002", "{{telnyx_conversation_id}}");
+  assert.equal(result.complaint_result, "blocked");
+  assert.equal(result.reason, "product_lookup_required");
+
+  const stored = storage.get("service-desk") as { sessions: Record<string, unknown> };
+  assert.equal(stored.sessions["{{telnyx_conversation_id}}"], undefined);
+  assert.ok(stored.sessions.none);
 });
 
 test("create_complaint charge guard passes only after charge acceptance", async () => {
@@ -695,11 +737,13 @@ test("a contended slot requires a fresh get_slots result before another booking 
 test("request_human has no guard, uses the none conversation with a warning, and is captured", async () => {
   const { env, actor } = fakeEnvironment();
   const result = await callAction(env, "request_human", { reason: "The caller needs help in another language" }, "+919800000002", null);
-  assert.equal(result.human_route, "callback");
+  assert.equal(result.human_route, "logged");
   assert.equal(result.warning, "no conversation id");
   assert.equal(result.next_step, "wrap_up");
-  assert.match(result.next, /within four working hours/);
-  assert.equal((await actor.session("none")).human_route, "callback");
+  assert.equal(result.next, "The call is logged. Tell the caller what happens next as your step instructions say, then close the call.");
+  const progress = await actor.session("none");
+  assert.equal(progress.human_route, "logged");
+  assert.equal(progress.logged_reason, "The caller needs help in another language");
 
   await new Promise<void>((resolve) => setImmediate(resolve));
   const records = await actor.getCaptures("none", 10) as Payload[];

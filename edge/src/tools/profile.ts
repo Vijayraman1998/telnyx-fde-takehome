@@ -23,7 +23,7 @@ export const callerProfileValidationError = (): JsonObject =>
   result("Ask the caller to repeat any missing identity detail, then call get_caller_profile with no arguments.");
 
 export const callerProfileSystemError = (): JsonObject =>
-  result("Apologise that the service system is unavailable, then suggest calling again or offer a service executive.");
+  result("Apologise that the service system is unavailable and suggest calling again in a few minutes; offer to log the call.");
 
 export async function getCallerProfile(_args: Args, context: ToolContext): Promise<JsonObject> {
   const customer = customerFor(context.meta.caller);

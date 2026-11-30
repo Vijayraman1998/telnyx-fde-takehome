@@ -11,7 +11,7 @@ export type NextStep =
   | "offer_slots"
   | "confirm_and_book"
   | "give_status"
-  | "connect_human"
+  | "log_and_close"
   | "wrap_up";
 
 export type ProductRoute =
@@ -45,7 +45,8 @@ export interface Progress {
   slots_offered: string[];
   complaint: TicketProgress | null;
   booking: TicketProgress | null;
-  human_route: null | "transfer" | "callback";
+  human_route: null | "logged";
+  logged_reason: string;
   updated_at: string;
 }
 
@@ -74,6 +75,7 @@ export function emptyProgress(updated_at = new Date().toISOString()): Progress {
     complaint: null,
     booking: null,
     human_route: null,
+    logged_reason: "",
     updated_at,
   };
 }
@@ -92,7 +94,7 @@ function ticketProgress(result: JsonObject): TicketProgress | null {
   };
 }
 
-export function applyToolResult(progress: Progress, toolName: string, result: JsonObject): Progress {
+export function applyToolResult(progress: Progress, toolName: string, result: JsonObject, rawArgs?: unknown): Progress {
   const next: Progress = {
     ...progress,
     product: progress.product ? { ...progress.product } : null,
@@ -155,8 +157,12 @@ export function applyToolResult(progress: Progress, toolName: string, result: Js
       break;
 
     case "request_human":
-      if (result.human_route === "transfer" || result.human_route === "callback") {
-        next.human_route = result.human_route;
+      if (result.human_route === "logged") {
+        next.human_route = "logged";
+        const args = typeof rawArgs === "object" && rawArgs !== null && !Array.isArray(rawArgs)
+          ? rawArgs as JsonObject
+          : {};
+        next.logged_reason = text(args.reason);
       }
       break;
   }
@@ -189,7 +195,10 @@ function fallbackStep(progress: Progress): NextStep {
 
 export function nextStep(progress: Progress, toolName: string, result: JsonObject): StepGuidance {
   if (systemFailure(result)) {
-    return guidance("connect_human", suppliedInstruction(result, "Offer to connect the caller to a service executive."));
+    return guidance("log_and_close", suppliedInstruction(
+      result,
+      "Apologise that the service system is unavailable and suggest calling again in a few minutes; offer to log the call so someone gets back to the caller.",
+    ));
   }
 
   switch (toolName) {
@@ -254,7 +263,7 @@ export function nextStep(progress: Progress, toolName: string, result: JsonObjec
           "Offer up to three slots, ask which one the caller prefers, then confirm the booking details and wait for a clear yes.",
         ));
       }
-      return guidance(result.booking_result === "error" ? "installation_details" : "connect_human", suppliedInstruction(
+      return guidance(result.booking_result === "error" ? "installation_details" : "log_and_close", suppliedInstruction(
         result,
         "Collect valid installation details and retry the slot lookup.",
       ));
@@ -300,9 +309,9 @@ export function nextStep(progress: Progress, toolName: string, result: JsonObjec
         );
       }
       if (result.booking_result === "slot_taken") {
-        return guidance("connect_human", suppliedInstruction(
+        return guidance("log_and_close", suppliedInstruction(
           result,
-          "Explain that no installation slots are available and offer a service executive.",
+          "Explain that no installation slots are available and offer to log the call so someone gets back to the caller.",
         ));
       }
       return guidance(progress.slots_offered.length > 0 ? "confirm_and_book" : "offer_slots", suppliedInstruction(
@@ -312,9 +321,9 @@ export function nextStep(progress: Progress, toolName: string, result: JsonObjec
 
     case "get_ticket_status":
       if (result.ticket_overdue === "true") {
-        return guidance("connect_human", suppliedInstruction(
+        return guidance("log_and_close", suppliedInstruction(
           result,
-          "Give the overdue ticket status and offer to connect the caller to a service executive.",
+          "Apologise that the ticket is overdue, give the returned status and visit window, and tell the caller you will log the call so someone gets back to them.",
         ));
       }
       return guidance("give_status", suppliedInstruction(
@@ -323,15 +332,15 @@ export function nextStep(progress: Progress, toolName: string, result: JsonObjec
       ));
 
     case "request_human":
-      if (result.human_route === "transfer" || result.human_route === "callback") {
+      if (result.human_route === "logged") {
         return guidance("wrap_up", suppliedInstruction(
           result,
-          "Tell the caller how the service executive will take over, then close the conversation.",
+          "Tell the caller the call has been logged so someone gets back to them, then close the conversation.",
         ));
       }
-      return guidance("connect_human", suppliedInstruction(
+      return guidance("log_and_close", suppliedInstruction(
         result,
-        "Collect a short reason and retry the request for a service executive.",
+        "Collect a short reason so the call can be logged and someone gets back to the caller, then retry request_human.",
       ));
   }
 

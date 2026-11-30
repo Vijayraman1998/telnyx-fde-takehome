@@ -20,9 +20,9 @@ import {
   dataRecord,
   defaultRunDirectory,
   errorMessage,
+  fetchConversationMessages,
   loadScenarios,
   loggedRequest,
-  messagesFromResponse,
   prepareDirectory,
   readJson,
   saveRunLog,
@@ -125,12 +125,7 @@ async function finishScenario(run: RunLog): Promise<void> {
   const conversationUrl = `${TELNYX_API_BASE}/v2/ai/conversations/${run.conversation_id}`;
 
   try {
-    const response = await loggedRequest({
-      method: "GET",
-      url: `${conversationUrl}/messages`,
-      calls: run.api_calls,
-    });
-    run.messages = messagesFromResponse(response);
+    run.messages = await fetchConversationMessages(run.conversation_id, run.api_calls);
   } catch (error) {
     run.status = "failed";
     run.error = [run.error, `Final messages: ${errorMessage(error)}`].filter(Boolean).join("; ");
@@ -211,12 +206,7 @@ async function runScenario(
     let activeNode = activeNodeFromConversation(created);
 
     await sleep(OPENING_WAIT_MS);
-    const opening = await loggedRequest({
-      method: "GET",
-      url: `${TELNYX_API_BASE}/v2/ai/conversations/${conversation.id}/messages`,
-      calls: run.api_calls,
-    });
-    run.messages = messagesFromResponse(opening);
+    run.messages = await fetchConversationMessages(conversation.id, run.api_calls);
 
     const maxTurns = scenario.max_turns ?? DEFAULT_MAX_TURNS;
     for (let turnNumber = 1; turnNumber <= maxTurns; turnNumber += 1) {
@@ -280,12 +270,7 @@ async function runScenario(
       activeNode = activeNodeFromConversation(latestConversation);
       turn.active_node = activeNode;
 
-      const latestMessages = await loggedRequest({
-        method: "GET",
-        url: `${TELNYX_API_BASE}/v2/ai/conversations/${conversation.id}/messages`,
-        calls: run.api_calls,
-      });
-      run.messages = messagesFromResponse(latestMessages);
+      run.messages = await fetchConversationMessages(conversation.id, run.api_calls);
 
       if (activeNode === scenario.expect.final_node && reply.trim().length > 0) {
         run.stop_reason = `${scenario.expect.final_node} reached with an assistant reply`;

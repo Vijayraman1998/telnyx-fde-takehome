@@ -29,7 +29,7 @@ export async function getSlots(_args: Args, context: ToolContext): Promise<JsonO
   return {
     slots: spokenSlots(slots),
     next: slots.length === 0
-      ? "Explain that no installation slots are currently available and offer to connect the caller to a service executive."
+      ? "Explain that no installation slots are currently available and offer to log the call so someone gets back to the caller."
       : "Offer up to three slots in their spoken form, ask which one the caller prefers, then confirm the booking details before calling book_installation.",
   };
 }

@@ -143,15 +143,68 @@ export function dataRecord(body: unknown): Record<string, unknown> {
   return data;
 }
 
-export function messagesFromResponse(body: unknown): ConversationMessage[] {
+function messagePage(body: unknown): ConversationMessage[] {
   const root = asRecord(body);
   if (!root || !Array.isArray(root.data)) {
     throw new Error("Messages response does not contain a data array.");
   }
-  return root.data
-    .filter((item): item is ConversationMessage => asRecord(item) !== null)
-    .slice()
-    .reverse();
+  return root.data.filter((item): item is ConversationMessage => asRecord(item) !== null);
+}
+
+export function messagesFromResponse(body: unknown): ConversationMessage[] {
+  return messagePage(body).slice().reverse();
+}
+
+function messageTime(message: ConversationMessage): number {
+  const createdAt = message.created_at;
+  const timestamp = message.sent_at ?? (typeof createdAt === "string" ? createdAt : undefined);
+  return timestamp ? Date.parse(timestamp) : Number.NaN;
+}
+
+export async function fetchConversationMessages(
+  conversationId: string,
+  calls: ApiCall[],
+): Promise<ConversationMessage[]> {
+  const messages: ConversationMessage[] = [];
+  let pageNumber = 1;
+  let totalPages = 1;
+
+  do {
+    const response = await loggedRequest({
+      method: "GET",
+      url: `${TELNYX_API_BASE}/v2/ai/conversations/${conversationId}/messages?page%5Bsize%5D=100&page%5Bnumber%5D=${pageNumber}`,
+      calls,
+    });
+    messages.push(...messagePage(response));
+    const meta = asRecord(asRecord(response)?.meta);
+    totalPages = typeof meta?.total_pages === "number" && Number.isFinite(meta.total_pages)
+      ? Math.max(pageNumber, Math.floor(meta.total_pages))
+      : pageNumber;
+    pageNumber += 1;
+  } while (pageNumber <= totalPages);
+
+  const seen = new Set<string>();
+  const unique = messages.filter((message) => {
+    const key = typeof message.id === "string" && message.id
+      ? `id:${message.id}`
+      : `value:${JSON.stringify(message)}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+
+  return unique
+    .reverse()
+    .map((message, index) => ({ message, index }))
+    .sort((left, right) => {
+      const leftTime = messageTime(left.message);
+      const rightTime = messageTime(right.message);
+      if (Number.isFinite(leftTime) && Number.isFinite(rightTime) && leftTime !== rightTime) {
+        return leftTime - rightTime;
+      }
+      return left.index - right.index;
+    })
+    .map(({ message }) => message);
 }
 
 export function messageText(message: ConversationMessage): string {

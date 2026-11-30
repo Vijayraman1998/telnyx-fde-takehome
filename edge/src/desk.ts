@@ -16,11 +16,17 @@ interface ConversationTicket {
   updated_at: string;
 }
 
+interface CallerConversation {
+  conv: string;
+  at: string;
+}
+
 interface StoredState {
   tickets: Ticket[];
   slots: Record<string, number>;
   sessions: Record<string, Progress>;
   ticket_conversations: Record<string, ConversationTicket>;
+  caller_conversations: Record<string, CallerConversation>;
   captures: Record<string, CaptureEntry[]>;
   capture_sequence: number;
 }
@@ -56,7 +62,15 @@ export interface BookInstallationResult {
 }
 
 function emptyState(): StoredState {
-  return { tickets: [], slots: {}, sessions: {}, ticket_conversations: {}, captures: {}, capture_sequence: 0 };
+  return {
+    tickets: [],
+    slots: {},
+    sessions: {},
+    ticket_conversations: {},
+    caller_conversations: {},
+    captures: {},
+    capture_sequence: 0,
+  };
 }
 
 function conversationTicket(state: StoredState, conv_id: string | undefined, type: Ticket["type"]): Ticket | null {
@@ -102,6 +116,9 @@ export class ServiceDesk extends StatefulActor {
       ticket_conversations: stored?.ticket_conversations && typeof stored.ticket_conversations === "object"
         ? stored.ticket_conversations
         : {},
+      caller_conversations: stored?.caller_conversations && typeof stored.caller_conversations === "object"
+        ? stored.caller_conversations
+        : {},
       captures: stored?.captures && typeof stored.captures === "object" ? stored.captures : {},
       capture_sequence: typeof stored?.capture_sequence === "number" ? stored.capture_sequence : 0,
     };
@@ -126,6 +143,27 @@ export class ServiceDesk extends StatefulActor {
 
   async ping(): Promise<string> {
     return "pong";
+  }
+
+  async noteCallerConversation(caller: string, conv: string): Promise<void> {
+    if (!caller || !conv.trim() || conv === "none" || conv.includes("{{")) return;
+    return this._atomic(async () => {
+      const state = await this._state();
+      delete state.caller_conversations[caller];
+      state.caller_conversations[caller] = { conv, at: new Date().toISOString() };
+      const callers = Object.keys(state.caller_conversations);
+      if (callers.length > 1000) delete state.caller_conversations[callers[0]];
+      await this.ctx.storage.put("service-desk", state);
+    });
+  }
+
+  async latestConversationForCaller(caller: string, maxAgeMinutes = 30): Promise<string | null> {
+    const state = await this._state();
+    const latest = state.caller_conversations[caller];
+    if (!latest || !latest.conv.trim() || latest.conv === "none" || latest.conv.includes("{{")) return null;
+    const at = Date.parse(latest.at);
+    if (!Number.isFinite(at) || Date.now() - at > maxAgeMinutes * 60 * 1000) return null;
+    return latest.conv;
   }
 
   async appendCapture(conv: string, record: object): Promise<void> {
@@ -179,7 +217,13 @@ export class ServiceDesk extends StatefulActor {
     };
   }
 
-  async saveProgress(conv_id: string, progress: Progress, toolName?: string, result?: JsonObject): Promise<Progress> {
+  async saveProgress(
+    conv_id: string,
+    progress: Progress,
+    toolName?: string,
+    result?: JsonObject,
+    rawArgs?: unknown,
+  ): Promise<Progress> {
     return this._atomic(async () => {
       const state = await this._state();
       const now = Date.now();
@@ -208,7 +252,7 @@ export class ServiceDesk extends StatefulActor {
             booking: current.booking ? { ...current.booking } : null,
           }
         : progress;
-      const updated = toolName && result ? applyToolResult(base, toolName, result) : base;
+      const updated = toolName && result ? applyToolResult(base, toolName, result, rawArgs) : base;
       const saved: Progress = {
         ...updated,
         product: updated.product ? { ...updated.product } : null,

@@ -5,7 +5,7 @@ const API = "https://api.telnyx.com/v2";
 const ASSISTANT_NAME = "V-Guard Service Line (unofficial demo)";
 const MCP_NAME = "vguard-service";
 const MODEL = "openai/gpt-5.4-mini";
-const HUMAN_EDGE = "The caller has asked to speak with a person, an agent or customer care, or has agreed to be connected to one.";
+const HUMAN_EDGE = "The caller has asked to speak with a person, an agent or customer care, asked to be transferred, asked to talk in a language other than English, or could not be understood after two tries.";
 
 const PROMPTS_PATH = "assistant/prompts.md";
 const ASSISTANT_PATH = "assistant/assistant.json";
@@ -54,7 +54,7 @@ const ACTION_TOOL_SPECS: Record<ActionToolName, ActionToolSpec> = {
     resultVariable: "booking_result",
   },
   request_human: {
-    description: "Connect the caller to a service executive or arrange a call back.",
+    description: "Use to log the call with a one-line reason when the caller wants a person or a transfer, asks for another language, cannot be understood, or has a problem this line cannot solve on the call.",
     properties: {
       reason: { type: "string" },
     },

@@ -6,6 +6,7 @@ export interface CaptureResponse {
 export interface CaptureMetadata {
   conv?: string;
   duration_ms: number;
+  conv_resolved_from?: "caller";
 }
 
 function parsed(value: unknown): unknown {
@@ -56,6 +57,7 @@ export async function capture(
       ...(response ? { response: { status: response.status, body: parsed(response.body) } } : {}),
       duration_ms: metadata?.duration_ms ?? 0,
       conv: conversation,
+      ...(metadata?.conv_resolved_from ? { conv_resolved_from: metadata.conv_resolved_from } : {}),
     };
 
     await env.DESK.idFromName("desk").appendCapture(conversation, record);

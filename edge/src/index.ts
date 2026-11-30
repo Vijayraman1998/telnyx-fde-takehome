@@ -26,7 +26,11 @@ async function capturedResponse(
 ): Promise<Response> {
   const captured = { status: response.status, body: await response.clone().text() };
   const duration_ms = Date.now() - startedAt;
-  void capture(env, kind, req, rawBody, captured, { conv: details.conv, duration_ms }).catch(() => {});
+  void capture(env, kind, req, rawBody, captured, {
+    conv: details.conv,
+    duration_ms,
+    conv_resolved_from: details.conv_resolved_from,
+  }).catch(() => {});
   return response;
 }
 
@@ -153,6 +157,7 @@ export default {
         rpc_method: details.rpc_method ?? null,
         tool: details.tool ?? null,
         conv: details.conv ?? "none",
+        conv_resolved_from: details.conv_resolved_from ?? null,
         node: details.node ?? null,
         caller_hash: hashed,
         outcome: details.outcome ?? null,

@@ -150,11 +150,11 @@ export const CUSTOMERS: Record<string, Customer> = {
     ],
   },
   "+919800000003": {
-    first_name: "Arjun",
+    first_name: "Rahul",
     pincode: "682017",
     address_short: "Panampilly Nagar, Kochi",
     products: [
-      { product_id: "arjun-vei400-plus", type: "stabiliser", name_spoken: "V E I four hundred Plus stabiliser", purchase_month: "2025-08" },
+      { product_id: "rahul-vei400-plus", type: "stabiliser", name_spoken: "V E I four hundred Plus stabiliser", purchase_month: "2025-08" },
     ],
   },
   "+919800000004": {
