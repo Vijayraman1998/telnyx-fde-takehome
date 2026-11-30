@@ -66,7 +66,7 @@ export async function lookupProduct(args: Args, context: ToolContext): Promise<J
     : warranty === "expired"
       ? "warranty has expired"
       : "warranty is unknown";
-  const purchaseNext = context.progress?.purchase_channel
+  const purchaseNext = context.progress?.current_request === "complaint" && context.progress.purchase_channel
     ? "Then ask whether this number has WhatsApp."
     : "Then ask where they bought it: online, from a store or from a canteen.";
 

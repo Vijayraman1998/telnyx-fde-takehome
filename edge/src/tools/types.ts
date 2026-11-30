@@ -2,6 +2,8 @@ import type { ZodType } from "zod";
 import type { Progress } from "../steps";
 import type { JsonObject } from "./common";
 
+export type LogCallReasonType = "agent_request" | "other_language" | "not_understood" | "overdue_ticket" | "other";
+
 export interface CallerMeta {
   caller: string | null;
   conv: string;

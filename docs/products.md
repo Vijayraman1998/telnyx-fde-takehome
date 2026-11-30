@@ -1,7 +1,7 @@
 # V-Guard products used in the demo (checked on vguard.in, 30 Nov 2026)
 
-The demo is unofficial. Every product and model name below was read verbatim on V-Guard's official website
-(vguard.in). Customers, tickets, visit charges and slots are mock data. Warranty periods are the official site's own
+This is an unofficial demo, not affiliated with V-Guard. Every product and model name below was read verbatim on V-Guard's official website
+(vguard.in). Customers and tickets are mock data; the visit charge (279 rupees, out of warranty only) is the demo rule. Warranty periods are the official site's own
 wording where it states one; the rest are labelled "assumed for the demo".
 
 ## Old seed names, checked against vguard.in

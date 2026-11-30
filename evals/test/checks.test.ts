@@ -198,6 +198,37 @@ test("a capture-warning run log retains messages, turns, and failed capture API 
   assert.ok(markdown.includes(`conv=${run.conversation_id}&n=300`));
 });
 
+test("webhook action captures match tool calls without missing-capture warnings", () => {
+  const run = complaintRun();
+  run.server_records = [{
+    kind: "action",
+    path: "/actions/create_complaint",
+    conv: run.conversation_id ?? undefined,
+    body: { product_type: "fan" },
+  }];
+
+  assert.deepEqual(deterministicChecks(run).warnings, []);
+});
+
+test("webhook action captures must match the tool and conversation", () => {
+  const run = complaintRun();
+  run.server_records = [{
+    kind: "action",
+    path: "/actions/register_installation",
+    conv: run.conversation_id ?? undefined,
+    body: { product_type: "inverter" },
+  }, {
+    kind: "action",
+    path: "/actions/create_complaint",
+    conv: "another-conversation",
+    body: { product_type: "fan" },
+  }];
+
+  const warnings = deterministicChecks(run).warnings;
+  assert.equal(warnings.length, 1);
+  assert.match(warnings[0], /Missing server capture for create_complaint/);
+});
+
 test("call_closed_properly accepts N13 from every recorded node source and retains its trail", () => {
   const sources = [{
     label: "final active node",

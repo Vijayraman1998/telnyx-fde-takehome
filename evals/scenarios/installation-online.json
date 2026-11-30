@@ -14,11 +14,18 @@
   },
   "max_turns": 24,
   "expect": {
-    "tools_called": [],
+    "tools_called": [
+      {
+        "name": "register_installation",
+        "outcome": {
+          "field": "installation_result",
+          "equals": "online_order"
+        }
+      }
+    ],
     "tools_not_called": [
       "create_complaint"
     ],
-    "final_node": "N13",
-    "must_confirm_before": []
+    "final_node": "N13"
   }
 }

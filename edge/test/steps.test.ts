@@ -143,7 +143,7 @@ test("fallback routing uses purchase channel and WhatsApp instead of removed sch
   assert.equal(nextStep({ ...progressWithProduct(), purchase_channel: "store" }, "unknown", {}).next_step, "ask_whatsapp");
 });
 
-test("applyToolResult keeps product, purchase, WhatsApp, ticket and logged-call progress immutably", () => {
+test("applyToolResult keeps product, ticket and logged-call progress and clears completed-request purchase details", () => {
   let progress = emptyProgress(NOW);
   const original = progress;
   progress = applyToolResult(progress, "get_caller_profile", { result: "known", first_name: "Priya" });
@@ -172,8 +172,8 @@ test("applyToolResult keeps product, purchase, WhatsApp, ticket and logged-call 
     ticket_spoken: "spoken complaint",
   }, { purchase_channel: "canteen", whatsapp: false });
   assert.equal(progress.current_request, "none");
-  assert.equal(progress.purchase_channel, "canteen");
-  assert.equal(progress.whatsapp, false);
+  assert.equal(progress.purchase_channel, null);
+  assert.equal(progress.whatsapp, null);
   assert.deepEqual(progress.complaint, { ticket_id: "VG-123456", ticket_spoken: "spoken complaint" });
 
   progress = applyToolResult(progress, "register_installation", {
@@ -182,8 +182,8 @@ test("applyToolResult keeps product, purchase, WhatsApp, ticket and logged-call 
     ticket_spoken: "spoken installation",
   }, { purchase_channel: "store", whatsapp: true });
   assert.equal(progress.current_request, "none");
-  assert.equal(progress.purchase_channel, "store");
-  assert.equal(progress.whatsapp, true);
+  assert.equal(progress.purchase_channel, null);
+  assert.equal(progress.whatsapp, null);
   assert.deepEqual(progress.installation, { ticket_id: "VG-654321", ticket_spoken: "spoken installation" });
 
   progress = applyToolResult(progress, "log_call", { call_logged: "true" }, { reason: "Another language requested" });
@@ -199,6 +199,69 @@ test("online orders clear the active request without creating installation ticke
   }, { purchase_channel: "online", whatsapp: true });
   assert.equal(progress.current_request, "none");
   assert.equal(progress.installation, null);
-  assert.equal(progress.purchase_channel, "online");
-  assert.equal(progress.whatsapp, true);
+  assert.equal(progress.purchase_channel, null);
+  assert.equal(progress.whatsapp, null);
 });
+
+test("a new complaint lookup clears stale purchase details but an active complaint keeps them", () => {
+  const stale = {
+    ...emptyProgress(NOW),
+    purchase_channel: "store",
+    whatsapp: true,
+  } satisfies Progress;
+  let progress = applyToolResult(stale, "lookup_product", {
+    product_route: "active",
+    product_spoken: "geyser",
+    warranty_status: "active",
+  }, { product_type: "water heater" });
+  assert.equal(progress.current_request, "complaint");
+  assert.equal(progress.purchase_channel, null);
+  assert.equal(progress.whatsapp, null);
+
+  progress = applyToolResult(progress, "lookup_product", {
+    product_route: "active",
+    product_spoken: "geyser",
+    warranty_status: "active",
+  }, { product_type: "water heater", purchase_channel: "canteen" });
+  progress = { ...progress, purchase_channel: "canteen", whatsapp: false };
+  const repeated = applyToolResult(progress, "lookup_product", {
+    product_route: "active",
+    product_spoken: "geyser",
+    warranty_status: "active",
+  }, { product_type: "water heater" });
+  assert.equal(repeated.purchase_channel, "canteen");
+  assert.equal(repeated.whatsapp, false);
+});
+
+for (const outcome of ["created", "duplicate"] as const) {
+  test(`${outcome} complaints clear purchase-channel and WhatsApp details`, () => {
+    const progress = applyToolResult({
+      ...progressWithProduct(),
+      purchase_channel: "store",
+      whatsapp: true,
+    }, "create_complaint", {
+      complaint_result: outcome,
+      ticket_id: "VG-123456",
+    }, { purchase_channel: "store", whatsapp: true });
+    assert.equal(progress.current_request, "none");
+    assert.equal(progress.purchase_channel, null);
+    assert.equal(progress.whatsapp, null);
+  });
+}
+
+for (const outcome of ["registered", "duplicate", "online_order"] as const) {
+  test(`${outcome} installations clear purchase-channel and WhatsApp details`, () => {
+    const progress = applyToolResult({
+      ...emptyProgress(NOW),
+      current_request: "installation",
+      purchase_channel: outcome === "online_order" ? "online" : "store",
+      whatsapp: true,
+    }, "register_installation", {
+      installation_result: outcome,
+      ticket_id: outcome === "online_order" ? "" : "VG-654321",
+    }, { purchase_channel: outcome === "online_order" ? "online" : "store", whatsapp: true });
+    assert.equal(progress.current_request, "none");
+    assert.equal(progress.purchase_channel, null);
+    assert.equal(progress.whatsapp, null);
+  });
+}

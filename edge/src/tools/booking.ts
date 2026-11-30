@@ -20,17 +20,25 @@ export const installationSchema = z.object({
   model: z.string().min(1).optional(),
   purchase_channel: z.enum(PURCHASE_CHANNELS),
   purchase_date: z.string().min(1).optional(),
-  whatsapp: z.boolean(),
-  area: z.string().min(1),
+  whatsapp: z.boolean().optional(),
+  area: z.string().min(1).optional(),
   pincode: z.string().regex(/^\d{6}$/).optional(),
   pincode_unknown: z.boolean().optional(),
 }).strict()
   .refine((args) => args.purchase_channel === "online" || args.purchase_date !== undefined, {
-    message: "purchase_date is required unless purchase_channel is online",
+    message: "purchase_date is required for store and canteen purchases",
     path: ["purchase_date"],
   })
-  .refine((args) => args.pincode !== undefined || args.pincode_unknown === true, {
-    message: "pincode is required unless pincode_unknown is true",
+  .refine((args) => args.purchase_channel === "online" || args.whatsapp !== undefined, {
+    message: "whatsapp is required for store and canteen purchases",
+    path: ["whatsapp"],
+  })
+  .refine((args) => args.purchase_channel === "online" || args.area !== undefined, {
+    message: "area is required for store and canteen purchases",
+    path: ["area"],
+  })
+  .refine((args) => args.purchase_channel === "online" || args.pincode !== undefined || args.pincode_unknown === true, {
+    message: "pincode is required for store and canteen purchases unless pincode_unknown is true",
     path: ["pincode"],
   });
 type Args = z.infer<typeof installationSchema>;
@@ -46,7 +54,7 @@ function errorResult(next: string): JsonObject {
 }
 
 export const installationValidationError = (): JsonObject =>
-  errorResult("Collect the catalog product type, product, purchase place, WhatsApp answer and visit address, with the purchase date unless bought online and either the six-digit pincode or pincode_unknown true, then retry register_installation.");
+  errorResult("For an online purchase, collect only the catalog product type, product and purchase place, then retry register_installation. For a store or canteen purchase, also collect the purchase date, WhatsApp answer, visit address and either the six-digit pincode or pincode_unknown true.");
 export const installationSystemError = (): JsonObject => errorResult(SYSTEM_ERROR_NEXT);
 
 export async function registerInstallation(args: Args, context: ToolContext): Promise<JsonObject> {
@@ -74,8 +82,8 @@ export async function registerInstallation(args: Args, context: ToolContext): Pr
     product,
     purchase_channel: args.purchase_channel,
     purchase_date: args.purchase_date ?? "",
-    whatsapp: args.whatsapp,
-    area: args.area,
+    whatsapp: args.whatsapp!,
+    area: args.area!,
     pincode: args.pincode_unknown === true ? "111111" : args.pincode ?? customer?.pincode ?? "",
     pincode_unknown: args.pincode_unknown,
   }));

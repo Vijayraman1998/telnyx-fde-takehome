@@ -35,7 +35,7 @@ export async function getCallerProfile(_args: Args, context: ToolContext): Promi
       products_on_file_spoken: "",
       address_short: "",
       visit_pincode: "",
-      next: "Ask for the caller's first name, then collect the six-digit pincode where the product is and call check_pincode.",
+      next: "Ask only for the caller's first name. Do not ask for a pincode yet; for a complaint or installation the address question comes first in that step.",
     };
   }
 

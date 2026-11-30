@@ -8,7 +8,7 @@ import { lookupProduct, lookupProductSchema, lookupProductSystemError, lookupPro
 import { complaintSchema, complaintSystemError, complaintValidationError, createComplaint } from "./complaint";
 import { installationSchema, installationSystemError, installationValidationError, registerInstallation } from "./booking";
 import { getTicketStatus, ticketStatusSchema, ticketStatusSystemError, ticketStatusValidationError } from "./tickets";
-import { logCall, logCallSchema, logCallSystemError, logCallValidationError } from "./human";
+import { LOG_CALL_REASON_TYPES, logCall, logCallSchema, logCallSystemError, logCallValidationError } from "./human";
 
 function define<Args>(definition: Omit<ToolDefinition, "schema" | "run"> & {
   schema: ZodType<Args>;
@@ -128,7 +128,7 @@ export const TOOLS: ToolDefinition[] = [
   }),
   define({
     name: "register_installation",
-    description: "Use once the caller has given the installation address, product, purchase place, purchase date unless bought online, and WhatsApp answer. Online orders return visit guidance without creating a ticket; other purchases are registered immediately.",
+    description: "Use with the product and purchase place. For store or canteen purchases, also collect the installation address, purchase date, WhatsApp answer and either the six-digit pincode or pincode_unknown true. Online orders return visit guidance without creating a ticket; other purchases are registered immediately.",
     inputSchema: {
       type: "object",
       properties: {
@@ -138,14 +138,14 @@ export const TOOLS: ToolDefinition[] = [
         purchase_channel: purchaseChannel,
         purchase_date: {
           type: "string",
-          description: "when the caller said they bought it, as YYYY-MM-DD or YYYY-MM, or their words if only rough",
+          description: "required for store or canteen purchases: when the caller said they bought it, as YYYY-MM-DD or YYYY-MM, or their words if only rough",
         },
-        whatsapp,
-        area,
-        pincode,
-        pincode_unknown: pincodeUnknown,
+        whatsapp: { ...whatsapp, description: "required for store or canteen purchases: true if the caller said this number has WhatsApp" },
+        area: { ...area, description: "required for store or canteen purchases: the visit address or landmark the caller gave, or the address on file if they chose it" },
+        pincode: { ...pincode, description: "required for store or canteen purchases unless pincode_unknown is true: six digits the caller said, or the pincode on file if they chose that address; never guess" },
+        pincode_unknown: { ...pincodeUnknown, description: "for store or canteen purchases, true when the caller said they do not know the pincode of the visit address" },
       },
-      required: ["product_type", "product", "purchase_channel", "whatsapp", "area"],
+      required: ["product_type", "product", "purchase_channel"],
       additionalProperties: false,
     },
     schema: installationSchema,
@@ -172,13 +172,18 @@ export const TOOLS: ToolDefinition[] = [
   }),
   define({
     name: "log_call",
-    description: "Use to log the call with a one-line reason when the caller wants a person or a transfer, asks for another language, cannot be understood, or has a problem this line cannot solve on the call.",
+    description: "Use to log the call with a reason type and one-line reason when the caller wants a person or a transfer, asks for another language, cannot be understood, or has a problem this line cannot solve on the call.",
     inputSchema: {
       type: "object",
       properties: {
+        reason_type: {
+          type: "string",
+          enum: LOG_CALL_REASON_TYPES,
+          description: "the category of the reason for logging the call",
+        },
         reason: { type: "string", description: "one line on why the call is being logged" },
       },
-      required: ["reason"],
+      required: ["reason_type", "reason"],
       additionalProperties: false,
     },
     schema: logCallSchema,

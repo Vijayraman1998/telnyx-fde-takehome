@@ -1,0 +1,68 @@
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { readFile } from "node:fs/promises";
+import test from "node:test";
+
+interface EdgeTool {
+  name: string;
+  description: string;
+  inputSchema: Record<string, unknown>;
+}
+
+interface AssistantDocument {
+  conversation_flow: {
+    nodes: Array<Record<string, unknown>>;
+  };
+}
+
+type ToolDocuments = Record<string, {
+  webhook: {
+    description: string;
+    body_parameters: Record<string, unknown>;
+  };
+}>;
+
+const FORBIDDEN_TEXT = /SMS|slot|service executive|book_installation|request_human|get_slots|http|POST|https?:\/\/|www\./i;
+
+const prompts = await readFile("assistant/prompts.md", "utf8");
+execFileSync("npx", ["tsx", "scripts/push-assistant.ts", "--dry-run"], {
+  cwd: ".",
+  encoding: "utf8",
+  shell: true,
+  stdio: ["ignore", "pipe", "pipe"],
+});
+const assistant = JSON.parse(await readFile("assistant/assistant.json", "utf8")) as AssistantDocument;
+const toolDocuments = JSON.parse(await readFile("assistant/tools.json", "utf8")) as ToolDocuments;
+const edgeToolsModulePath = "../../edge/src/tools/index.ts";
+const { TOOLS } = await import(edgeToolsModulePath) as { TOOLS: EdgeTool[] };
+
+test("the dry-run N1 message is the exact greeting in prompts.md", () => {
+  const match = /## N1 \[speak\][^\n]*\n\s*```text\n([^\n]+)\n```/.exec(prompts);
+  assert.ok(match, "N1 greeting text block exists");
+  const greeting = match[1].trim();
+  const node = assistant.conversation_flow.nodes.find((candidate) => candidate.id === "N1");
+  assert.equal(node?.message, greeting);
+});
+
+test("prompts and tool descriptions contain no removed or technical language", () => {
+  assert.doesNotMatch(prompts, FORBIDDEN_TEXT, "assistant/prompts.md");
+  for (const tool of TOOLS) {
+    assert.doesNotMatch(tool.description, FORBIDDEN_TEXT, `${tool.name} description`);
+    const properties = tool.inputSchema.properties as Record<string, { description?: unknown }>;
+    for (const [name, property] of Object.entries(properties)) {
+      assert.equal(typeof property.description, "string", `${tool.name}.${name} description`);
+      assert.doesNotMatch(property.description as string, FORBIDDEN_TEXT, `${tool.name}.${name} description`);
+    }
+  }
+  for (const [name, document] of Object.entries(toolDocuments)) {
+    assert.doesNotMatch(document.webhook.description, FORBIDDEN_TEXT, `${name} webhook description`);
+  }
+});
+
+test("webhook body parameters exactly match the edge input schemas", () => {
+  for (const name of ["create_complaint", "register_installation", "log_call"] as const) {
+    const edgeTool = TOOLS.find((tool) => tool.name === name);
+    assert.ok(edgeTool, `${name} edge tool exists`);
+    assert.deepEqual(toolDocuments[name].webhook.body_parameters, edgeTool.inputSchema, name);
+  }
+});

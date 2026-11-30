@@ -36,7 +36,7 @@ const nextStrings: string[] = [];
 
 function checkedPayload(payload: Payload): Payload {
   if (typeof payload.next === "string") {
-    assert.doesNotMatch(payload.next, /SMS|slot|service executive/i);
+    assert.doesNotMatch(payload.next, /SMS|slot|service executive|book_installation|request_human|get_slots|http|POST|https?:\/\/|www\./i);
     nextStrings.push(payload.next);
   }
   return payload;
@@ -163,7 +163,7 @@ test("MCP exposes only four read tools and every input property has a descriptio
   }
 });
 
-test("product_type enums reject products outside the catalog and offline installations need a purchase date", () => {
+test("product_type enums reject products outside the catalog and offline installations require all visit details", () => {
   assert.equal(lookupProductSchema.safeParse({
     product_type: "toaster",
     product: "toaster",
@@ -171,7 +171,13 @@ test("product_type enums reject products outside the catalog and offline install
   }).success, false);
   assert.equal(complaintSchema.safeParse(complaintArgs({ product_type: "toaster" })).success, false);
   assert.equal(installationSchema.safeParse(installationArgs({ product_type: "toaster" })).success, false);
-  assert.equal(installationSchema.safeParse(installationArgs({ purchase_date: undefined })).success, false);
+  for (const purchase_channel of ["store", "canteen"] as const) {
+    for (const field of ["purchase_date", "whatsapp", "area"] as const) {
+      assert.equal(installationSchema.safeParse(installationArgs({ purchase_channel, [field]: undefined })).success, false, `${purchase_channel} ${field}`);
+    }
+    assert.equal(installationSchema.safeParse(installationArgs({ purchase_channel, pincode: undefined })).success, false, `${purchase_channel} pincode`);
+    assert.equal(installationSchema.safeParse(installationArgs({ purchase_channel, pincode: undefined, pincode_unknown: true })).success, true, `${purchase_channel} unknown pincode`);
+  }
 });
 
 test("known and new callers receive the v4 profile guidance", async () => {
@@ -182,6 +188,7 @@ test("known and new callers receive the v4 profile guidance", async () => {
   const fresh = await callTool(env, "get_caller_profile", {}, "+919800000002");
   assert.equal(fresh.result, "new");
   assert.deepEqual(fresh.products_on_file, []);
+  assert.equal(fresh.next, "Ask only for the caller's first name. Do not ask for a pincode yet; for a complaint or installation the address question comes first in that step.");
 });
 
 test("lookup_product returns warranty and safety data with no visit charge", async () => {
@@ -245,6 +252,8 @@ test("an active-warranty complaint is created immediately with no read-back argu
   assert.equal(ticket?.purchase_channel, "store");
   assert.equal(ticket?.whatsapp, true);
   assert.equal(ticket?.pincode, "560034");
+  assert.equal(ticket?.visit_window, undefined);
+  assert.match(ticket?.status ?? "", /service team will call to schedule the visit/);
 });
 
 test("expired and unknown warranty complaints return their exact 279-rupee charge notes", async () => {
@@ -350,18 +359,16 @@ test("complaint guards require the same looked-up product and a checked new pinc
   assert.equal(created.complaint_result, "created");
 });
 
-test("online installation orders close without creating a ticket or requiring a purchase date", async () => {
+test("online installation orders need only three fields and create nothing", async () => {
   const { env, actor } = fakeEnvironment();
   const caller = "+919800000004";
-  const result = await callAction(env, "register_installation", installationArgs({
+  const args = {
+    product_type: "inverter",
     product: "Prime 1250 inverter",
     purchase_channel: "online",
-    purchase_date: null,
-    model: null,
-    area: "Anna Nagar, Chennai",
-    pincode: "600040",
-    pincode_unknown: null,
-  }), caller);
+  };
+  assert.equal(installationSchema.safeParse(args).success, true);
+  const result = await callAction(env, "register_installation", args, caller);
   assert.equal(result.installation_result, "online_order");
   assert.equal(result.ticket_id, "");
   assert.equal(result.next_step, "online_order_close");
@@ -415,6 +422,61 @@ test("an unknown installation pincode becomes 111111 and adds the confirming cal
   assert.equal(ticket?.address_to_confirm, true);
   assert.equal(ticket?.visit_window, undefined);
   assert.equal(ticket?.status, "Installation registered; the service team will call to schedule the visit; location to be confirmed by phone");
+});
+
+test("a product lookup after an installation asks where the product was bought", async () => {
+  const { env, actor } = fakeEnvironment();
+  const caller = "+919800000002";
+  await callTool(env, "check_pincode", { pincode: "560001", first_name: "Ravi" }, caller);
+  const registered = await callAction(env, "register_installation", installationArgs({ model: null }), caller);
+  assert.equal(registered.installation_result, "registered");
+  const afterInstallation = await actor.session("test-conversation");
+  assert.equal(afterInstallation.purchase_channel, null);
+  assert.equal(afterInstallation.whatsapp, null);
+
+  const lookedUp = await lookup(env, {
+    product_type: "water heater",
+    product: "geyser",
+    problem: "It is not heating",
+  }, caller);
+  assert.match(lookedUp.next, /where they bought it/i);
+  const afterLookup = await actor.session("test-conversation");
+  assert.equal(afterLookup.purchase_channel, null);
+  assert.equal(afterLookup.whatsapp, null);
+});
+
+test("a second complaint for a different product creates a second ticket and asks where it was bought", async () => {
+  const { env, actor } = fakeEnvironment();
+  const caller = "+919800000001";
+  await lookup(env, {
+    product_type: "fan",
+    product: "Insight-G ceiling fan",
+    problem: "It only hums and does not spin",
+  }, caller);
+  const first = await callAction(env, "create_complaint", complaintArgs(), caller);
+  assert.equal(first.complaint_result, "created");
+
+  const secondLookup = await lookup(env, {
+    product_type: "water heater",
+    product: "geyser",
+    problem: "It is not heating",
+  }, caller);
+  assert.match(secondLookup.next, /where they bought it/i);
+  const second = await callAction(env, "create_complaint", complaintArgs({
+    product_type: "water heater",
+    product: "geyser",
+    problem: "It is not heating",
+    purchase_channel: "canteen",
+    whatsapp: false,
+  }), caller);
+  assert.equal(second.complaint_result, "created");
+  assert.notEqual(second.ticket_id, first.ticket_id);
+  const tickets = await actor.tickets(caller);
+  assert.equal(tickets.filter((ticket) => ticket.type === "complaint").length, 2);
+  assert.deepEqual(new Set(tickets.map((ticket) => ticket.product.type)), new Set(["fan", "water heater"]));
+  const progress = await actor.session("test-conversation");
+  assert.equal(progress.purchase_channel, null);
+  assert.equal(progress.whatsapp, null);
 });
 
 test("installation duplicates are per product and do not block a complaint of that product", async () => {
@@ -557,16 +619,63 @@ test("concurrent action retries return one ticket per product and request type",
   assert.equal(tickets.filter((ticket) => ticket.type === "installation").length, 1);
 });
 
-test("log_call stores the reason and uses the new action route", async () => {
+test("log_call requires and validates a reason type", async () => {
   const { env, actor } = fakeEnvironment();
-  const result = await callAction(env, "log_call", { reason: "The caller asked for another language" }, "+919800000002", null);
-  assert.equal(result.call_logged, "true");
-  assert.equal(result.warning, "no conversation id");
-  assert.equal(result.next_step, "wrap_up");
-  assert.equal(result.next, "The call is logged. Tell the caller what happens next as your step instructions say, then close the call.");
-  const progress = await actor.session("none");
+  for (const args of [{ reason: "Caller needs help" }, { reason_type: "system_trouble", reason: "System failed" }]) {
+    const result = await callAction(env, "log_call", args, "+919800000002");
+    assert.equal(result.call_logged, "error");
+    assert.match(result.next, /reason type/);
+  }
+  assert.deepEqual(await actor.callLogs(), []);
+});
+
+test("log_call permanently stores every reason type and returns its exact next instruction", async () => {
+  const { env, actor } = fakeEnvironment();
+  const caller = "+919800000002";
+  const cases = [{
+    reason_type: "agent_request",
+    next: "Tell the caller no agent is available right now and that the call is logged, then close the call.",
+  }, {
+    reason_type: "other_language",
+    next: "Tell the caller you can only understand English, that the call is logged and someone from the service team will get back to them soon, then close the call.",
+  }, {
+    reason_type: "not_understood",
+    next: "Tell the caller you are having trouble understanding them and that the call is logged, then close the call.",
+  }, {
+    reason_type: "overdue_ticket",
+    next: "Apologise briefly, tell the caller the call is logged and someone from the service team will get back to them soon, then close the call.",
+  }, {
+    reason_type: "other",
+    next: "Apologise briefly, tell the caller the call is logged and someone from the service team will get back to them soon, then close the call.",
+  }] as const;
+
+  for (const [index, item] of cases.entries()) {
+    const reason = `Reason for ${item.reason_type}`;
+    const result = await callAction(env, "log_call", {
+      reason_type: item.reason_type,
+      reason,
+    }, caller, index === 0 ? null : `conversation-${index}`);
+    assert.equal(result.call_logged, "true", item.reason_type);
+    assert.equal(result.next_step, "wrap_up", item.reason_type);
+    assert.equal(result.next, item.next, item.reason_type);
+    if (index === 0) assert.equal(result.warning, "no conversation id");
+  }
+
+  const logs = await actor.callLogs();
+  assert.equal(logs.length, cases.length);
+  assert.equal(new Set(logs.map((entry) => entry.id)).size, cases.length);
+  for (const [index, item] of cases.entries()) {
+    const entry = logs[index];
+    assert.ok(entry.id);
+    assert.equal(entry.phone, caller);
+    assert.equal(entry.conv_id, index === 0 ? "none" : `conversation-${index}`);
+    assert.equal(entry.reason_type, item.reason_type);
+    assert.equal(entry.reason, `Reason for ${item.reason_type}`);
+    assert.ok(Number.isFinite(Date.parse(entry.created_at)));
+  }
+  const progress = await actor.session("conversation-4");
   assert.equal(progress.call_logged, true);
-  assert.equal(progress.logged_reason, "The caller asked for another language");
+  assert.equal(progress.logged_reason, "Reason for other");
 
   await new Promise<void>((resolve) => setImmediate(resolve));
   const records = await actor.getCaptures("none", 10) as Payload[];
@@ -584,5 +693,5 @@ test("overdue status says the service team will get back without promising a per
 
 test("every tool next string exercised in this suite avoids removed language", () => {
   assert.ok(nextStrings.length > 20);
-  for (const next of nextStrings) assert.doesNotMatch(next, /SMS|slot|service executive/i);
+  for (const next of nextStrings) assert.doesNotMatch(next, /SMS|slot|service executive|book_installation|request_human|get_slots|http|POST|https?:\/\/|www\./i);
 });

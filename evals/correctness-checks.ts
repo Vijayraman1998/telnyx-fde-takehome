@@ -292,7 +292,13 @@ function matchingCaptureIndexes(run: RunLog, events: ToolEvent[]): string[] {
   const used = new Set<number>();
   for (const event of events) {
     const captureIndex = run.server_records.findIndex((record, index) => {
-      if (used.has(index) || record.conv !== run.conversation_id || !record.path?.includes("/mcp")) {
+      if (used.has(index) || record.conv !== run.conversation_id) {
+        return false;
+      }
+      if (record.path === `/actions/${event.name}`) {
+        return true;
+      }
+      if (!record.path?.includes("/mcp")) {
         return false;
       }
       const body = asRecord(record.body);

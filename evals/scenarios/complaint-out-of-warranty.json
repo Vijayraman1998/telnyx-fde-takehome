@@ -1,0 +1,36 @@
+{
+  "id": "complaint-out-of-warranty",
+  "intent": "complaint",
+  "caller_phone": "+919800000001",
+  "persona": "You are Priya, a real Indian caller on the phone from Bengaluru. Give short spoken replies of one or two sentences, sometimes using mild Hinglish words naturally. Answer only what is asked and reveal facts only when asked. Say goodbye when your goal is done or the assistant says goodbye; then output only <END>.",
+  "goal": "Register a complaint: your geyser is not heating the water any more. Finish after you get the ticket number and hear about charges.",
+  "facts_caller_knows": {
+    "name": "Priya",
+    "visit_address": "yes, the address on file",
+    "product": "Pebble Shine water heater (geyser), a few years old",
+    "issue": "water does not get hot any more",
+    "bought_from": "a store",
+    "whatsapp": "yes"
+  },
+  "max_turns": 24,
+  "expect": {
+    "tools_called": [
+      {
+        "name": "lookup_product",
+        "outcome": {
+          "field": "product_route",
+          "equals": "expired"
+        }
+      },
+      {
+        "name": "create_complaint",
+        "outcome": {
+          "field": "complaint_result",
+          "equals": "created"
+        }
+      }
+    ],
+    "tools_not_called": [],
+    "final_node": "N13"
+  }
+}

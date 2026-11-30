@@ -1,18 +1,38 @@
 import { z } from "zod";
-import { SYSTEM_ERROR_NEXT, type JsonObject } from "./common";
+import { desk, retryState, SYSTEM_ERROR_NEXT, type JsonObject } from "./common";
+import type { LogCallReasonType, ToolContext } from "./types";
 
-export const logCallSchema = z.object({ reason: z.string().min(1) }).strict();
+export const LOG_CALL_REASON_TYPES = ["agent_request", "other_language", "not_understood", "overdue_ticket", "other"] as const;
+
+export const logCallSchema = z.object({
+  reason_type: z.enum(LOG_CALL_REASON_TYPES),
+  reason: z.string().min(1),
+}).strict();
 type Args = z.infer<typeof logCallSchema>;
+
+const NEXT_BY_REASON: Record<LogCallReasonType, string> = {
+  agent_request: "Tell the caller no agent is available right now and that the call is logged, then close the call.",
+  other_language: "Tell the caller you can only understand English, that the call is logged and someone from the service team will get back to them soon, then close the call.",
+  not_understood: "Tell the caller you are having trouble understanding them and that the call is logged, then close the call.",
+  overdue_ticket: "Apologise briefly, tell the caller the call is logged and someone from the service team will get back to them soon, then close the call.",
+  other: "Apologise briefly, tell the caller the call is logged and someone from the service team will get back to them soon, then close the call.",
+};
 
 export const logCallValidationError = (): JsonObject => ({
   call_logged: "error",
-  next: "Collect a short reason for logging the call, then retry log_call.",
+  next: "Collect the reason type and a short reason for logging the call, then retry log_call.",
 });
 export const logCallSystemError = (): JsonObject => ({ call_logged: "error", next: SYSTEM_ERROR_NEXT });
 
-export async function logCall(_args: Args): Promise<JsonObject> {
+export async function logCall(args: Args, context: ToolContext): Promise<JsonObject> {
+  await retryState(() => desk(context.env).logCall({
+    phone: context.meta.caller ?? "",
+    conv_id: context.meta.conv,
+    reason_type: args.reason_type,
+    reason: args.reason,
+  }));
   return {
     call_logged: "true",
-    next: "The call is logged. Tell the caller what happens next as your step instructions say, then close the call.",
+    next: NEXT_BY_REASON[args.reason_type],
   };
 }

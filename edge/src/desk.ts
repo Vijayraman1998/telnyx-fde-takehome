@@ -2,7 +2,7 @@ import { StatefulActor } from "@telnyx/edge-runtime";
 import { TICKETS, type ProductRef, type PurchaseChannel, type Ticket } from "./seed";
 import { applyToolResult, emptyProgress, type Progress } from "./steps";
 import type { JsonObject } from "./tools/common";
-import { complaintWindow, installationSlots, type InstallationSlot } from "./tools/schedule";
+import type { LogCallReasonType } from "./tools/types";
 
 const SESSION_TTL_MS = 2 * 60 * 60 * 1000;
 
@@ -21,9 +21,25 @@ interface CallerConversation {
   at: string;
 }
 
+export interface CallLog {
+  id: string;
+  phone: string;
+  conv_id: string;
+  reason_type: LogCallReasonType;
+  reason: string;
+  created_at: string;
+}
+
+export interface LogCallInput {
+  phone: string;
+  conv_id: string;
+  reason_type: LogCallReasonType;
+  reason: string;
+}
+
 interface StoredState {
   tickets: Ticket[];
-  slots: Record<string, number>;
+  call_logs: CallLog[];
   sessions: Record<string, Progress>;
   ticket_conversations: Record<string, ConversationTicket>;
   caller_conversations: Record<string, CallerConversation>;
@@ -78,7 +94,7 @@ function copyTicket(ticket: Ticket): Ticket {
 function emptyState(): StoredState {
   return {
     tickets: [],
-    slots: {},
+    call_logs: [],
     sessions: {},
     ticket_conversations: {},
     caller_conversations: {},
@@ -132,7 +148,7 @@ export class ServiceDesk extends StatefulActor {
     const stored = await this.ctx.storage.get<StoredState>("service-desk");
     return {
       tickets: Array.isArray(stored?.tickets) ? stored.tickets : [],
-      slots: stored?.slots && typeof stored.slots === "object" ? stored.slots : {},
+      call_logs: Array.isArray(stored?.call_logs) ? stored.call_logs : [],
       sessions: stored?.sessions && typeof stored.sessions === "object" ? stored.sessions : {},
       ticket_conversations: stored?.ticket_conversations && typeof stored.ticket_conversations === "object"
         ? stored.ticket_conversations
@@ -153,13 +169,6 @@ export class ServiceDesk extends StatefulActor {
       id = `VG-${String(100000 + (random % 900000))}`;
     } while (used.has(id));
     return id;
-  }
-
-  _freeSlots(state: StoredState, current = installationSlots()): InstallationSlot[] {
-    for (const slot of current) {
-      if (state.slots[slot.slot_id] === undefined) state.slots[slot.slot_id] = 1;
-    }
-    return current.filter((slot) => (state.slots[slot.slot_id] ?? 0) > 0);
   }
 
   async ping(): Promise<string> {
@@ -217,8 +226,30 @@ export class ServiceDesk extends StatefulActor {
   async reset(): Promise<{ ok: true }> {
     return this._atomic(async () => {
       await this.ctx.storage.put("service-desk", emptyState());
-      return { ok: true as const };
+      return { ok: true };
     });
+  }
+
+  async logCall(input: LogCallInput): Promise<CallLog> {
+    return this._atomic(async () => {
+      const state = await this._state();
+      const entry: CallLog = {
+        id: crypto.randomUUID(),
+        phone: input.phone,
+        conv_id: input.conv_id,
+        reason_type: input.reason_type,
+        reason: input.reason,
+        created_at: new Date().toISOString(),
+      };
+      state.call_logs.push(entry);
+      await this.ctx.storage.put("service-desk", state);
+      return { ...entry };
+    });
+  }
+
+  async callLogs(): Promise<CallLog[]> {
+    const state = await this._state();
+    return state.call_logs.map((entry) => ({ ...entry }));
   }
 
   async session(conv_id: string): Promise<Progress> {
@@ -285,27 +316,6 @@ export class ServiceDesk extends StatefulActor {
     });
   }
 
-  async slots(): Promise<InstallationSlot[]> {
-    return this._atomic(async () => {
-      const state = await this._state();
-      const free = this._freeSlots(state);
-      await this.ctx.storage.put("service-desk", state);
-      return free.map((slot) => ({ ...slot }));
-    });
-  }
-
-  async takeSlot(slot_id: string): Promise<{ ok: boolean }> {
-    return this._atomic(async () => {
-      const state = await this._state();
-      const current = installationSlots();
-      const free = this._freeSlots(state, current);
-      if (!free.some((slot) => slot.slot_id === slot_id)) return { ok: false };
-      state.slots[slot_id] -= 1;
-      await this.ctx.storage.put("service-desk", state);
-      return { ok: true };
-    });
-  }
-
   async createComplaint(input: CreateComplaintInput): Promise<CreateComplaintResult> {
     return this._atomic(async () => {
       const state = await this._state();
@@ -328,13 +338,12 @@ export class ServiceDesk extends StatefulActor {
         return { result: "duplicate" as const, ticket: { ...duplicate }, priority };
       }
 
-      const status = priority ? "Priority complaint registered" : "Complaint registered";
+      const status = `${priority ? "Priority complaint registered" : "Complaint registered"}; the service team will call to schedule the visit`;
       const ticket: Ticket = {
         id: this._newTicketId(allTickets),
         type: "complaint",
         product: { ...input.product },
-        status: input.pincode_unknown ? `${status}, location to be confirmed by phone` : status,
-        visit_window: complaintWindow(new Date(), priority),
+        status: input.pincode_unknown ? `${status}; location to be confirmed by phone` : status,
         overdue: false,
         phone: input.phone,
         purchase_channel: input.purchase_channel,

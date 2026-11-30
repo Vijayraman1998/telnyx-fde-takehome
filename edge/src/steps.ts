@@ -141,6 +141,10 @@ export function applyToolResult(
       break;
 
     case "lookup_product": {
+      if (progress.current_request === "none") {
+        next.purchase_channel = null;
+        next.whatsapp = null;
+      }
       next.current_request = "complaint";
       const route = text(result.product_route) as ProductRoute;
       if (PRODUCT_ROUTES.has(route)) {
@@ -163,6 +167,8 @@ export function applyToolResult(
       if (result.complaint_result === "created" || result.complaint_result === "duplicate") {
         next.complaint = ticketProgress(result) ?? next.complaint;
         next.current_request = "none";
+        next.purchase_channel = null;
+        next.whatsapp = null;
       }
       break;
 
@@ -172,8 +178,12 @@ export function applyToolResult(
       if (result.installation_result === "registered" || result.installation_result === "duplicate") {
         next.installation = ticketProgress(result) ?? next.installation;
         next.current_request = "none";
+        next.purchase_channel = null;
+        next.whatsapp = null;
       } else if (result.installation_result === "online_order") {
         next.current_request = "none";
+        next.purchase_channel = null;
+        next.whatsapp = null;
       }
       break;
 

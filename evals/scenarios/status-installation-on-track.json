@@ -23,7 +23,6 @@
       "register_installation",
       "create_complaint"
     ],
-    "final_node": "N13",
-    "must_confirm_before": []
+    "final_node": "N13"
   }
 }

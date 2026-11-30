@@ -27,7 +27,6 @@
     "tools_not_called": [
       "register_installation"
     ],
-    "final_node": "N13",
-    "must_confirm_before": []
+    "final_node": "N13"
   }
 }
