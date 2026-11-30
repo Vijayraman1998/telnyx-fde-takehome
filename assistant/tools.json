@@ -23,6 +23,10 @@
           "pincode": {
             "type": "string"
           },
+          "pincode_unknown": {
+            "type": "boolean",
+            "description": "true when the caller said they do not know the pincode of the visit address"
+          },
           "charges_accepted": {
             "type": "boolean"
           },
@@ -84,6 +88,10 @@
             "type": "string",
             "description": "the six-digit pincode of the visit address; the caller's pincode on file if they chose that address"
           },
+          "pincode_unknown": {
+            "type": "boolean",
+            "description": "true when the caller said they do not know the pincode of the visit address"
+          },
           "caller_confirmed": {
             "type": "boolean"
           },
@@ -95,7 +103,6 @@
           "slot_id",
           "product",
           "area",
-          "pincode",
           "caller_confirmed",
           "summary"
         ]
