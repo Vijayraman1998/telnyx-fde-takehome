@@ -3,6 +3,8 @@
 // exported class name must equal the type).
 export { Counter } from "./counter";
 
+import { capture } from "./capture";
+
 type LogDetails = Record<string, unknown>;
 type JsonObject = Record<string, unknown>;
 type RpcId = string | number | null;
@@ -192,6 +194,37 @@ async function route(
     case "GET /health":
       return Response.json({ ok: true });
 
+    case "GET /spike/debug": {
+      const debugToken = (env as Env & { DEBUG_TOKEN?: string }).DEBUG_TOKEN;
+      if (
+        debugToken !== undefined &&
+        req.headers.get("x-debug-token") !== debugToken
+      ) {
+        return Response.json({ error: "Unauthorized" }, { status: 401 });
+      }
+
+      const requested = Number(url.searchParams.get("n") ?? "10");
+      const n = Number.isFinite(requested)
+        ? Math.min(30, Math.max(0, Math.floor(requested)))
+        : 10;
+      const kind = url.searchParams.get("kind");
+      const current = await env.KV.get<unknown>("dbg-index", { type: "json" });
+      const index = Array.isArray(current)
+        ? current.filter((value): value is string => typeof value === "string")
+        : [];
+      const keys = (
+        kind === "dv" || kind === "mcp"
+          ? index.filter((key) => key.startsWith(`dbg-${kind}-`))
+          : index
+      ).slice(0, n);
+      const records = await Promise.all(
+        keys.map((key) => env.KV.get<unknown>(key, { type: "json" })),
+      );
+      return Response.json({
+        records: records.filter((record) => record !== null),
+      });
+    }
+
     case "GET /spike/actor": {
       const actor = await env.COUNTER.idFromName("demo").ping();
       return Response.json({ actor });
@@ -205,6 +238,9 @@ async function route(
     }
 
     case "POST /spike/dv": {
+      const probeTurnTs = new Date().toISOString();
+      const rawBody = await req.clone().text();
+      await capture(env, "dv", req, rawBody);
       const body: unknown = await req.json();
       details.body = body;
       details.body_keys = Object.keys(asObject(body));
@@ -213,17 +249,23 @@ async function route(
       if ("payload" in data) {
         details.data_payload = data.payload;
       }
+      const channel = asObject(data.payload).telnyx_conversation_channel;
 
       return Response.json({
         dynamic_variables: {
           spike_var: "hello from edge",
           is_registered: "true",
+          probe_turn_ts: probeTurnTs,
+          probe_channel: typeof channel === "string" ? channel : "unknown",
         },
       });
     }
 
-    case "POST /mcp":
+    case "POST /mcp": {
+      const rawBody = await req.clone().text();
+      await capture(env, "mcp", req, rawBody);
       return handleMcp(req, details);
+    }
 
     default:
       return new Response("Not found", { status: 404 });

@@ -22,3 +22,11 @@ Every code change in this repo is written by OpenCode using Telnyx-hosted models
   batch, auth value never logged), then `tsc --noEmit` clean.
 - Outcome: accepted unchanged after review. Note: the run hit my 15-minute wrapper timeout while it was re-reading
   files after finishing; no work was lost. Next runs get a 25-minute cap.
+
+## 30 Nov 2026: Task 1b probe capture
+- Prompt: `docs/opencode-prompts/task1b-probe-capture.md`.
+- Run 1, `telnyx/zai-org/GLM-5.3`: read the runtime typings, then stopped without editing (exit 0, no diff).
+- Run 2, `telnyx/moonshotai/Kimi-K3.1-Pro`: wrote `edge/src/capture.ts` and the `/spike/debug` route, `tsc` clean.
+  Accepted unchanged.
+- Run 3, Kimi-K3.1-Pro, follow-up "capture our responses too": hit the 25-minute cap with no edit. Deferred to the main
+  build; responses are read from Telnyx's conversation messages for now.
