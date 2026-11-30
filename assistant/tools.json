@@ -5,7 +5,7 @@
     "timeout_ms": 8000,
     "webhook": {
       "name": "create_complaint",
-      "description": "Use after lookup_product, once the caller has given the visit address, purchase place and WhatsApp answer. It immediately creates the complaint or returns an existing open complaint for the same product type.",
+      "description": "Use only to register a problem with a product the caller owns.",
       "url": "https://vguard-service-5b4caf94-e.telnyxcompute.com/actions/create_complaint",
       "method": "POST",
       "body_parameters": {
@@ -42,7 +42,7 @@
               "store",
               "canteen"
             ],
-            "description": "where the caller bought the product: online, store or canteen"
+            "description": "exactly what the caller said when asked where they bought it; never assume online"
           },
           "whatsapp": {
             "type": "boolean",
@@ -91,7 +91,7 @@
     "timeout_ms": 8000,
     "webhook": {
       "name": "register_installation",
-      "description": "Use with the product and purchase place. For store or canteen purchases, also collect the installation address, purchase date, WhatsApp answer and either the six-digit pincode or pincode_unknown true. Online orders return visit guidance without creating a ticket; other purchases are registered immediately.",
+      "description": "Use only when the caller asks for a NEW product to be installed. Not for questions about an existing installation or visit (use get_ticket_status) and not for a faulty product (use create_complaint).",
       "url": "https://vguard-service-5b4caf94-e.telnyxcompute.com/actions/register_installation",
       "method": "POST",
       "body_parameters": {
@@ -128,7 +128,7 @@
               "store",
               "canteen"
             ],
-            "description": "where the caller bought the product: online, store or canteen"
+            "description": "exactly what the caller said when asked where they bought it; never assume online"
           },
           "purchase_date": {
             "type": "string",
