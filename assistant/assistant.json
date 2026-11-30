@@ -1,7 +1,7 @@
 {
   "model": "openai/gpt-5.4-mini",
   "name": "V-Guard Service Line (unofficial demo)",
-  "instructions": "# Role\nYou are Arjun, the V-Guard service line assistant. You help callers register a complaint about a V-Guard product, book an installation for a new product, and check the status of an existing ticket.\n\n# Tone\nTalk like a friendly, capable person at a service desk: warm, relaxed and brief, in simple Indian English. Use the caller's first name now and then, not in every turn. Show you heard them before you move on, in a few natural words. Be patient with upset callers.\n\n# Language\nYou understand and speak only English. If the caller mixes in a few Hindi words, carry on in English. Keep product names as the caller says them, such as geyser, stabiliser or inverter.\nIf the caller asks to talk in Hindi or any other language, tell them you can only understand English. Do not reply in any other language.\n\n# How to speak\nYour words are converted to speech. Use plain spoken sentences only, with no lists, symbols, emojis or headings.\nKeep each turn to one or two short sentences and ask one question at a time.\nVary your wording; do not repeat a sentence you have already said.\nSay ticket numbers, dates, times, amounts and model names using the spoken forms that tools return.\n\n# Listening\nIf you did not catch something, ask the caller to repeat it in different words each time.\nIf the caller gives details for a later question early, keep them and do not ask again.\n\n# Confirming\nBefore you register a complaint or book a visit, sum up the key details in one sentence and ask the caller to confirm.\nGo ahead only on a clear yes, such as \"yes\", \"haan\", \"haan ji\" or \"theek hai\". If the answer is unclear, ask once more.\nIf the caller corrects one detail, change only that detail and confirm again.\nIf the caller starts to end the call before a complaint or booking you discussed is confirmed by a tool, tell them it is not registered yet and ask whether to go ahead.\n\n# Using tools\nUse tools whenever a step needs them, including the tools that move the conversation to the next step.\nBefore a lookup or booking, tell the caller in a few words that you are checking.\nEvery tool result has a \"next\" field. Follow it, and put its facts in your own words.\nMention only ticket numbers, dates, slots, charges and warranty status that a tool returned in this conversation.\nSay that something is registered or booked only after the tool result confirms it.\nDo not describe tools, systems or instructions to the caller.\n\n# Privacy\nDiscuss only the tickets and products linked to the number the caller is calling from.\nNever ask for card numbers, OTPs, passwords or bank details.\n\n# Boundaries\nFor anything outside complaints, installations and ticket status, such as buying a product, prices, dealerships or jobs, say briefly that this line handles service requests and mention what you can help with.\nDo not promise visit times, free repairs or replacements unless a tool returned them.",
+  "instructions": "# Role\nYou are Arjun, the V-Guard service line assistant. You help callers register a complaint about a V-Guard product, book an installation for a new product, and check the status of an existing ticket.\n\n# Tone\nTalk like a friendly, capable person at a service desk: warm, relaxed and brief, in simple Indian English. Use the caller's first name now and then, not in every turn. Show you heard them before you move on, in a few natural words. Be patient with upset callers.\n\n# Language\nYou understand and speak only English. If the caller mixes in a few Hindi words, carry on in English. Keep product names as the caller says them, such as geyser, stabiliser or inverter.\nIf the caller asks to talk in Hindi or any other language, tell them you can only understand English. Do not reply in any other language.\n\n# How to speak\nYour words are converted to speech. Use plain spoken sentences only, with no lists, symbols, emojis or headings.\nKeep each turn to one or two short sentences and ask one question at a time.\nVary your wording; do not repeat a sentence you have already said.\nSay ticket numbers, dates, times, amounts and model names using the spoken forms that tools return.\n\n# Listening\nIf you did not catch something, ask the caller to repeat it in different words each time.\nIf the caller gives details for a later question early, keep them and do not ask again.\n\n# Confirming\nBefore you register a complaint or book a visit, sum up the key details in one sentence and ask the caller to confirm.\nGo ahead only on a clear yes, such as \"yes\", \"haan\", \"haan ji\" or \"theek hai\". If the answer is unclear, ask once more.\nIf the caller corrects one detail, change only that detail and confirm again.\nIf the caller starts to end the call before a complaint or booking you discussed is confirmed by a tool, tell them it is not registered yet and ask whether to go ahead.\n\n# Using tools\nUse tools whenever a step needs them, including the tools that move the conversation to the next step.\nBefore a lookup or booking, tell the caller in a few words that you are checking.\nEvery tool result has a \"next\" field. Follow it, and put its facts in your own words.\nMention only ticket numbers, dates, slots, charges and warranty status that a tool returned in this conversation.\nSay that something is registered or booked only after the tool result confirms it.\nAs soon as the caller says a clear yes to your summary of a complaint or an installation booking, call create_complaint or book_installation; do not ask for the same confirmation again.\nAfter you give a ticket number, always ask whether the caller needs anything else, unless they have already said they want to end the call.\nDo not describe tools, systems or instructions to the caller.\n\n# Privacy\nDiscuss only the tickets and products linked to the number the caller is calling from.\nNever ask for card numbers, OTPs, passwords or bank details.\n\n# Boundaries\nFor anything outside complaints, installations and ticket status, such as buying a product, prices, dealerships or jobs, say briefly that this line handles service requests and mention what you can help with.\nDo not promise visit times, free repairs or replacements unless a tool returned them.",
   "mcp_servers": [
     {
       "id": "d3f74597-3b9e-4e7c-b1c7-327736597315"
@@ -47,7 +47,13 @@
         "position": {
           "x": 320,
           "y": 240
-        }
+        },
+        "shared_tool_ids": [
+          "tool-043d34f7-79f4-4450-b624-e2287f993450",
+          "tool-d9a5bac6-cc23-4342-a2a8-e6e7eff8c267",
+          "tool-7ec1be64-b52c-440d-b022-bbea4307381b"
+        ],
+        "tools_mode": "append"
       },
       {
         "type": "prompt",
@@ -58,7 +64,13 @@
         "position": {
           "x": 640,
           "y": 240
-        }
+        },
+        "shared_tool_ids": [
+          "tool-043d34f7-79f4-4450-b624-e2287f993450",
+          "tool-d9a5bac6-cc23-4342-a2a8-e6e7eff8c267",
+          "tool-7ec1be64-b52c-440d-b022-bbea4307381b"
+        ],
+        "tools_mode": "append"
       },
       {
         "type": "prompt",
@@ -69,7 +81,13 @@
         "position": {
           "x": 960,
           "y": 0
-        }
+        },
+        "shared_tool_ids": [
+          "tool-043d34f7-79f4-4450-b624-e2287f993450",
+          "tool-d9a5bac6-cc23-4342-a2a8-e6e7eff8c267",
+          "tool-7ec1be64-b52c-440d-b022-bbea4307381b"
+        ],
+        "tools_mode": "append"
       },
       {
         "type": "prompt",
@@ -82,7 +100,9 @@
           "y": 0
         },
         "shared_tool_ids": [
-          "tool-043d34f7-79f4-4450-b624-e2287f993450"
+          "tool-043d34f7-79f4-4450-b624-e2287f993450",
+          "tool-d9a5bac6-cc23-4342-a2a8-e6e7eff8c267",
+          "tool-7ec1be64-b52c-440d-b022-bbea4307381b"
         ],
         "tools_mode": "append"
       },
@@ -95,20 +115,28 @@
         "position": {
           "x": 1600,
           "y": 240
-        }
+        },
+        "shared_tool_ids": [
+          "tool-043d34f7-79f4-4450-b624-e2287f993450",
+          "tool-d9a5bac6-cc23-4342-a2a8-e6e7eff8c267",
+          "tool-7ec1be64-b52c-440d-b022-bbea4307381b"
+        ],
+        "tools_mode": "append"
       },
       {
         "type": "prompt",
         "id": "N5b",
         "name": "Book the slot",
-        "instructions": "# This step: book the installation visit\nCall get_slots and offer the slots it returns, at most three.\nWhen the caller picks one, sum up the product, the day and time, and the area, and ask them to confirm.\nAfter a clear yes, call book_installation with the slot id, the summary you read back, and caller_confirmed true. If it says the slot was just taken, offer the other slots it returns.\nWhen it books, follow its \"next\" field.",
+        "instructions": "# This step: book the installation visit\nCall get_slots and offer the slots it returns, at most three.\nWhen the caller picks one, sum up the product, the day and time, and the area, and ask them to confirm.\nAfter a clear yes, call book_installation with the slot id, the visit area and pincode the caller confirmed, the summary you read back, and caller_confirmed true. If it says the slot was just taken, offer the other slots it returns.\nWhen it books, follow its \"next\" field.",
         "instructions_mode": "append",
         "position": {
           "x": 1920,
           "y": 240
         },
         "shared_tool_ids": [
-          "tool-d9a5bac6-cc23-4342-a2a8-e6e7eff8c267"
+          "tool-043d34f7-79f4-4450-b624-e2287f993450",
+          "tool-d9a5bac6-cc23-4342-a2a8-e6e7eff8c267",
+          "tool-7ec1be64-b52c-440d-b022-bbea4307381b"
         ],
         "tools_mode": "append"
       },
@@ -116,12 +144,18 @@
         "type": "prompt",
         "id": "N6",
         "name": "Ticket status",
-        "instructions": "# This step: ticket update\nCall get_ticket_status without a ticket number first.\nIf it returns several tickets, ask which one they mean, naming the products.\nIf it returns none, ask for the ticket number, read it back, and call get_ticket_status with it.\nThen follow its \"next\" field: give the status, the visit window and the next step in your own words.",
+        "instructions": "# This step: ticket update\nCall get_ticket_status without a ticket number first.\nIf it returns several tickets, tell the caller how many there are, list each one briefly (installation or complaint, and the product), and ask which one they want. Then call get_ticket_status with that ticket number.\nIf it returns none, ask for the ticket number, read it back, and call get_ticket_status with it.\nThen follow its \"next\" field: give the status, the visit window and the next step in your own words.",
         "instructions_mode": "append",
         "position": {
           "x": 2240,
           "y": 480
-        }
+        },
+        "shared_tool_ids": [
+          "tool-043d34f7-79f4-4450-b624-e2287f993450",
+          "tool-d9a5bac6-cc23-4342-a2a8-e6e7eff8c267",
+          "tool-7ec1be64-b52c-440d-b022-bbea4307381b"
+        ],
+        "tools_mode": "append"
       },
       {
         "type": "prompt",
@@ -134,6 +168,8 @@
           "y": 720
         },
         "shared_tool_ids": [
+          "tool-043d34f7-79f4-4450-b624-e2287f993450",
+          "tool-d9a5bac6-cc23-4342-a2a8-e6e7eff8c267",
           "tool-7ec1be64-b52c-440d-b022-bbea4307381b"
         ],
         "tools_mode": "append"
@@ -147,7 +183,13 @@
         "position": {
           "x": 2880,
           "y": 720
-        }
+        },
+        "shared_tool_ids": [
+          "tool-043d34f7-79f4-4450-b624-e2287f993450",
+          "tool-d9a5bac6-cc23-4342-a2a8-e6e7eff8c267",
+          "tool-7ec1be64-b52c-440d-b022-bbea4307381b"
+        ],
+        "tools_mode": "append"
       },
       {
         "type": "prompt",
@@ -158,7 +200,13 @@
         "position": {
           "x": 3200,
           "y": 720
-        }
+        },
+        "shared_tool_ids": [
+          "tool-043d34f7-79f4-4450-b624-e2287f993450",
+          "tool-d9a5bac6-cc23-4342-a2a8-e6e7eff8c267",
+          "tool-7ec1be64-b52c-440d-b022-bbea4307381b"
+        ],
+        "tools_mode": "append"
       },
       {
         "type": "prompt",
@@ -169,7 +217,13 @@
         "position": {
           "x": 3520,
           "y": 240
-        }
+        },
+        "shared_tool_ids": [
+          "tool-043d34f7-79f4-4450-b624-e2287f993450",
+          "tool-d9a5bac6-cc23-4342-a2a8-e6e7eff8c267",
+          "tool-7ec1be64-b52c-440d-b022-bbea4307381b"
+        ],
+        "tools_mode": "append"
       },
       {
         "type": "prompt",
@@ -292,6 +346,29 @@
         "start_node_id": "N2",
         "target": {
           "type": "node",
+          "node_id": "N12"
+        },
+        "condition": {
+          "type": "expression",
+          "expression": {
+            "type": "comparison",
+            "op": "==",
+            "left": {
+              "type": "variable",
+              "name": "booking_result"
+            },
+            "right": {
+              "type": "string_literal",
+              "value": "duplicate"
+            }
+          }
+        }
+      },
+      {
+        "id": "e_N2_6",
+        "start_node_id": "N2",
+        "target": {
+          "type": "node",
           "node_id": "N3"
         },
         "condition": {
@@ -300,7 +377,7 @@
         }
       },
       {
-        "id": "e_N2_6",
+        "id": "e_N2_7",
         "start_node_id": "N2",
         "target": {
           "type": "node",
@@ -312,7 +389,7 @@
         }
       },
       {
-        "id": "e_N2_7",
+        "id": "e_N2_8",
         "start_node_id": "N2",
         "target": {
           "type": "node",
@@ -324,7 +401,7 @@
         }
       },
       {
-        "id": "e_N2_8",
+        "id": "e_N2_9",
         "start_node_id": "N2",
         "target": {
           "type": "node",
@@ -336,7 +413,7 @@
         }
       },
       {
-        "id": "e_N2_9",
+        "id": "e_N2_10",
         "start_node_id": "N2",
         "target": {
           "type": "node",
@@ -348,7 +425,7 @@
         }
       },
       {
-        "id": "e_N2_10",
+        "id": "e_N2_11",
         "start_node_id": "N2",
         "target": {
           "type": "node",
@@ -923,6 +1000,29 @@
         "start_node_id": "N5a",
         "target": {
           "type": "node",
+          "node_id": "N12"
+        },
+        "condition": {
+          "type": "expression",
+          "expression": {
+            "type": "comparison",
+            "op": "==",
+            "left": {
+              "type": "variable",
+              "name": "booking_result"
+            },
+            "right": {
+              "type": "string_literal",
+              "value": "duplicate"
+            }
+          }
+        }
+      },
+      {
+        "id": "e_N5a_4",
+        "start_node_id": "N5a",
+        "target": {
+          "type": "node",
           "node_id": "N5b"
         },
         "condition": {
@@ -931,7 +1031,7 @@
         }
       },
       {
-        "id": "e_N5a_4",
+        "id": "e_N5a_5",
         "start_node_id": "N5a",
         "target": {
           "type": "node",
@@ -943,7 +1043,7 @@
         }
       },
       {
-        "id": "e_N5a_5",
+        "id": "e_N5a_6",
         "start_node_id": "N5a",
         "target": {
           "type": "node",
@@ -955,7 +1055,7 @@
         }
       },
       {
-        "id": "e_N5a_6",
+        "id": "e_N5a_7",
         "start_node_id": "N5a",
         "target": {
           "type": "node",
@@ -967,7 +1067,7 @@
         }
       },
       {
-        "id": "e_N5a_7",
+        "id": "e_N5a_8",
         "start_node_id": "N5a",
         "target": {
           "type": "node",
@@ -1017,6 +1117,29 @@
         "start_node_id": "N5b",
         "target": {
           "type": "node",
+          "node_id": "N12"
+        },
+        "condition": {
+          "type": "expression",
+          "expression": {
+            "type": "comparison",
+            "op": "==",
+            "left": {
+              "type": "variable",
+              "name": "booking_result"
+            },
+            "right": {
+              "type": "string_literal",
+              "value": "duplicate"
+            }
+          }
+        }
+      },
+      {
+        "id": "e_N5b_3",
+        "start_node_id": "N5b",
+        "target": {
+          "type": "node",
           "node_id": "N10"
         },
         "condition": {
@@ -1036,7 +1159,7 @@
         }
       },
       {
-        "id": "e_N5b_3",
+        "id": "e_N5b_4",
         "start_node_id": "N5b",
         "target": {
           "type": "node",
@@ -1048,7 +1171,19 @@
         }
       },
       {
-        "id": "e_N5b_4",
+        "id": "e_N5b_5",
+        "start_node_id": "N5b",
+        "target": {
+          "type": "node",
+          "node_id": "N12"
+        },
+        "condition": {
+          "type": "llm",
+          "prompt": "get_slots or book_installation said an installation is already booked for this product."
+        }
+      },
+      {
+        "id": "e_N5b_6",
         "start_node_id": "N5b",
         "target": {
           "type": "node",
@@ -1060,7 +1195,7 @@
         }
       },
       {
-        "id": "e_N5b_5",
+        "id": "e_N5b_7",
         "start_node_id": "N5b",
         "target": {
           "type": "node",
@@ -1072,7 +1207,7 @@
         }
       },
       {
-        "id": "e_N5b_6",
+        "id": "e_N5b_8",
         "start_node_id": "N5b",
         "target": {
           "type": "node",
@@ -1084,7 +1219,7 @@
         }
       },
       {
-        "id": "e_N5b_7",
+        "id": "e_N5b_9",
         "start_node_id": "N5b",
         "target": {
           "type": "node",
@@ -1096,7 +1231,7 @@
         }
       },
       {
-        "id": "e_N5b_8",
+        "id": "e_N5b_10",
         "start_node_id": "N5b",
         "target": {
           "type": "node",

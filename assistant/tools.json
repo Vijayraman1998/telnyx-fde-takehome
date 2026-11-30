@@ -76,6 +76,14 @@
           "model": {
             "type": "string"
           },
+          "area": {
+            "type": "string",
+            "description": "the visit address or landmark the caller confirmed"
+          },
+          "pincode": {
+            "type": "string",
+            "description": "the six-digit pincode of the visit address; the caller's pincode on file if they chose that address"
+          },
           "caller_confirmed": {
             "type": "boolean"
           },
@@ -86,6 +94,8 @@
         "required": [
           "slot_id",
           "product",
+          "area",
+          "pincode",
           "caller_confirmed",
           "summary"
         ]
