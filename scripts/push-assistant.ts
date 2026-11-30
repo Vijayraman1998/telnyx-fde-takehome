@@ -44,7 +44,7 @@ const model: BodyParameter = { type: "string", description: "model name only if 
 const purchaseChannel: BodyParameter = {
   type: "string",
   enum: PURCHASE_CHANNELS,
-  description: "where the caller bought the product: online, store or canteen",
+  description: "exactly what the caller said when asked where they bought it; never assume online",
 };
 const whatsapp: BodyParameter = { type: "boolean", description: "true if the caller said this number has WhatsApp" };
 const area: BodyParameter = {
@@ -63,7 +63,7 @@ const pincodeUnknown: BodyParameter = {
 
 const ACTION_TOOL_SPECS: Record<ActionToolName, ActionToolSpec> = {
   create_complaint: {
-    description: "Use after lookup_product, once the caller has given the visit address, purchase place and WhatsApp answer. It immediately creates the complaint or returns an existing open complaint for the same product type.",
+    description: "Use only to register a problem with a product the caller owns.",
     properties: {
       product_type: productType,
       product,
@@ -78,7 +78,7 @@ const ACTION_TOOL_SPECS: Record<ActionToolName, ActionToolSpec> = {
     resultVariable: "complaint_result",
   },
   register_installation: {
-    description: "Use with the product and purchase place. For store or canteen purchases, also collect the installation address, purchase date, WhatsApp answer and either the six-digit pincode or pincode_unknown true. Online orders return visit guidance without creating a ticket; other purchases are registered immediately.",
+    description: "Use only when the caller asks for a NEW product to be installed. Not for questions about an existing installation or visit (use get_ticket_status) and not for a faulty product (use create_complaint).",
     properties: {
       product_type: productType,
       product,

@@ -1,6 +1,7 @@
 import { nextStep, type Progress } from "./steps";
 import { TOOLS } from "./tools";
 import {
+  areaMatchesOnFile,
   asObject,
   chargeNoteSpoken,
   customerFor,
@@ -70,7 +71,23 @@ function actionPrerequisite(
   if (name === "register_installation") {
     return pincodeGuard(args, progress, caller, "installation_result");
   }
+  if (name === "log_call" && args.reason_type === "overdue_ticket" && !progress.ticket_overdue) {
+    return {
+      call_logged: "false",
+      next: "Call get_ticket_status first to find the caller's ticket, then follow its next field.",
+    };
+  }
   return null;
+}
+
+function withOnFilePincode(name: string, args: JsonObject, caller: string | null): JsonObject {
+  const customer = customerFor(caller);
+  if ((name === "create_complaint" || name === "register_installation") &&
+      args.pincode === undefined && args.pincode_unknown !== true &&
+      typeof args.area === "string" && areaMatchesOnFile(args.area, customer)) {
+    return { ...args, pincode: customer?.pincode ?? "" };
+  }
+  return args;
 }
 
 function outcomeFor(resultField: string | undefined, payload: JsonObject): unknown {
@@ -86,7 +103,8 @@ export async function executeTool(
   mode: ToolMode,
 ): Promise<ToolExecution> {
   const actor = desk(env);
-  const args = withoutNullValues(rawArgs);
+  const cleanedArgs = withoutNullValues(rawArgs);
+  const args = withOnFilePincode(name, cleanedArgs, meta.caller);
   if (!realConversationId(meta.conv)) meta.conv = "none";
 
   let convResolvedFrom: "caller" | undefined;

@@ -2,6 +2,7 @@ import { z } from "zod";
 import { PRODUCT_TYPES, PURCHASE_CHANNELS } from "../seed";
 import { ticketSpoken } from "../spoken";
 import {
+  areaMatchesOnFile,
   chargeNoteSpoken,
   customerFor,
   desk,
@@ -64,6 +65,14 @@ export async function createComplaint(args: Args, context: ToolContext): Promise
   const warranty: WarrantyStatus = lookedUp?.warranty ?? (catalog
     ? warrantyStatus(onFile?.purchase_month, catalog.warranty_months)
     : "unknown");
+  const useOnFilePincode = areaMatchesOnFile(args.area, customer) &&
+    (args.pincode_unknown === true || args.pincode === undefined);
+  const pincodeUnknown = useOnFilePincode ? false : args.pincode_unknown;
+  const pincode = useOnFilePincode
+    ? customer?.pincode ?? ""
+    : pincodeUnknown === true
+      ? "111111"
+      : args.pincode ?? customer?.pincode ?? "";
   const outcome = await retryState(() => desk(context.env).createComplaint({
     phone: context.meta.caller ?? "",
     conv_id: context.meta.conv,
@@ -72,8 +81,8 @@ export async function createComplaint(args: Args, context: ToolContext): Promise
     purchase_channel: args.purchase_channel,
     whatsapp: args.whatsapp,
     area: args.area,
-    pincode: args.pincode_unknown === true ? "111111" : args.pincode ?? customer?.pincode ?? "",
-    pincode_unknown: args.pincode_unknown,
+    pincode,
+    pincode_unknown: pincodeUnknown,
     problem_has_safety_issue: hasSafetyIssue(args.problem),
   }));
   if (!outcome.ticket) throw new Error("The actor did not return a complaint ticket");

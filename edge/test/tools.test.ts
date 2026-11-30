@@ -163,6 +163,17 @@ test("MCP exposes only four read tools and every input property has a descriptio
   }
 });
 
+test("write-tool descriptions distinguish creation from status requests and preserve the purchase channel", () => {
+  const complaint = TOOLS.find((tool) => tool.name === "create_complaint")!;
+  const installation = TOOLS.find((tool) => tool.name === "register_installation")!;
+  assert.equal(complaint.description, "Use only to register a problem with a product the caller owns.");
+  assert.equal(installation.description, "Use only when the caller asks for a NEW product to be installed. Not for questions about an existing installation or visit (use get_ticket_status) and not for a faulty product (use create_complaint).");
+  for (const tool of [complaint, installation]) {
+    const properties = tool.inputSchema.properties as Record<string, Payload>;
+    assert.equal(properties.purchase_channel.description, "exactly what the caller said when asked where they bought it; never assume online");
+  }
+});
+
 test("product_type enums reject products outside the catalog and offline installations require all visit details", () => {
   assert.equal(lookupProductSchema.safeParse({
     product_type: "toaster",
@@ -321,6 +332,27 @@ test("an unknown complaint pincode becomes 111111 and requires a location-confir
   assert.equal(status.tickets[0].address_to_confirm, "true");
 });
 
+test("an on-file complaint area with pincode_unknown uses the file pincode without confirmation", async () => {
+  const { env, actor } = fakeEnvironment();
+  const caller = "+919800000001";
+  await lookup(env, {
+    product_type: "fan",
+    product: "Insight-G ceiling fan",
+    problem: "It only hums and does not spin",
+  }, caller);
+  const created = await callAction(env, "create_complaint", complaintArgs({
+    area: "Flat 4, near forum mall, koramangala",
+    pincode: null,
+    pincode_unknown: true,
+  }), caller);
+  assert.equal(created.complaint_result, "created");
+  assert.equal(created.address_to_confirm, "false");
+  assert.doesNotMatch(created.next, /confirm the exact location/);
+  const ticket = (await actor.tickets(caller)).find((candidate) => candidate.id === created.ticket_id);
+  assert.equal(ticket?.pincode, "560034");
+  assert.equal(ticket?.address_to_confirm, undefined);
+});
+
 test("complaint guards require the same looked-up product and a checked new pincode", async () => {
   const { env, actor } = fakeEnvironment();
   const caller = "+919800000002";
@@ -361,7 +393,7 @@ test("complaint guards require the same looked-up product and a checked new pinc
 
 test("online installation orders need only three fields and create nothing", async () => {
   const { env, actor } = fakeEnvironment();
-  const caller = "+919800000004";
+  const caller = "+919800000002";
   const args = {
     product_type: "inverter",
     product: "Prime 1250 inverter",
@@ -373,7 +405,43 @@ test("online installation orders need only three fields and create nothing", asy
   assert.equal(result.ticket_id, "");
   assert.equal(result.next_step, "online_order_close");
   assert.equal(result.next, "Tell the caller a technician will visit them for their online order, then close the call politely.");
+  assert.equal((await actor.tickets(caller)).length, 0);
+});
+
+test("an open installation duplicate wins over the online-order branch", async () => {
+  const { env, actor } = fakeEnvironment();
+  const caller = "+919800000004";
+  const result = await callAction(env, "register_installation", {
+    product_type: "inverter",
+    product: "Prime 1250 inverter",
+    purchase_channel: "online",
+  }, caller);
+  assert.equal(result.installation_result, "duplicate");
+  assert.equal(result.ticket_id, "VG-731604");
+  assert.equal(result.status_spoken, "Installation scheduled");
+  assert.equal(result.next_step, "wrap_up");
+  assert.equal(result.next, "Tell the caller an installation is already registered for this product, give its ticket number and status, then ask if they need anything else.");
   assert.equal((await actor.tickets(caller)).length, 1);
+});
+
+test("register_installation rejects a complaint request after its product lookup", async () => {
+  const { env, actor } = fakeEnvironment();
+  const caller = "+919800000001";
+  await lookup(env, {
+    product_type: "water heater",
+    product: "geyser",
+    problem: "It is not heating",
+  }, caller);
+  const result = await callAction(env, "register_installation", installationArgs({
+    product_type: "water heater",
+    product: "geyser",
+    area: "near Forum Mall, Koramangala",
+    pincode: "560034",
+  }), caller);
+  assert.equal(result.installation_result, "wrong_tool");
+  assert.equal(result.next, "The caller is reporting a problem with this product, not a new installation. Call create_complaint instead with the details you collected.");
+  assert.equal((await actor.tickets(caller)).length, 0);
+  assert.equal((await actor.session("test-conversation")).current_request, "complaint");
 });
 
 test("store installation registration has no visit window and gives only the ticket number", async () => {
@@ -422,6 +490,24 @@ test("an unknown installation pincode becomes 111111 and adds the confirming cal
   assert.equal(ticket?.address_to_confirm, true);
   assert.equal(ticket?.visit_window, undefined);
   assert.equal(ticket?.status, "Installation registered; the service team will call to schedule the visit; location to be confirmed by phone");
+});
+
+test("an on-file installation area with pincode_unknown uses the file pincode without confirmation", async () => {
+  const { env, actor } = fakeEnvironment();
+  const caller = "+919800000001";
+  const registered = await callAction(env, "register_installation", installationArgs({
+    product_type: "fan",
+    product: "ceiling fan",
+    area: "near forum mall, koramangala",
+    pincode: null,
+    pincode_unknown: true,
+  }), caller);
+  assert.equal(registered.installation_result, "registered");
+  assert.equal(registered.address_to_confirm, "false");
+  const ticket = (await actor.tickets(caller)).find((candidate) => candidate.id === registered.ticket_id);
+  assert.equal(ticket?.pincode, "560034");
+  assert.equal(ticket?.address_to_confirm, undefined);
+  assert.doesNotMatch(ticket?.status ?? "", /location to be confirmed/);
 });
 
 test("a product lookup after an installation asks where the product was bought", async () => {
@@ -571,13 +657,13 @@ test("different installation products create separate tickets and same-conversat
   assert.deepEqual(new Set(installations.map((ticket) => ticket.product.type)), new Set(["fan", "inverter"]));
 });
 
-test("null optional MCP arguments are treated as missing", async () => {
+test("null and empty optional MCP arguments are treated as missing", async () => {
   const { env } = fakeEnvironment();
   const result = await lookup(env, {
     product_type: "inverter",
     product: "inverter",
     model: null,
-    purchase_month: null,
+    purchase_month: "",
     problem: "The display is blank",
   }, "+919800000004");
   assert.equal(result.product_route, "active");
@@ -629,6 +715,26 @@ test("log_call requires and validates a reason type", async () => {
   assert.deepEqual(await actor.callLogs(), []);
 });
 
+test("overdue log_call is blocked without status and allowed after an overdue status", async () => {
+  const { env, actor } = fakeEnvironment();
+  const caller = "+919800000003";
+  const conv = "overdue-guard";
+  const args = { reason_type: "overdue_ticket", reason: "The visit is overdue" };
+  const blocked = await callAction(env, "log_call", args, caller, conv);
+  assert.equal(blocked.call_logged, "false");
+  assert.equal(blocked.next, "Call get_ticket_status first to find the caller's ticket, then follow its next field.");
+  assert.deepEqual(await actor.callLogs(), []);
+
+  const status = await callTool(env, "get_ticket_status", {}, caller, conv);
+  assert.equal(status.ticket_overdue, "true");
+  const logged = await callAction(env, "log_call", args, caller, conv);
+  assert.equal(logged.call_logged, "true");
+  assert.equal(logged.next_step, "wrap_up");
+  const logs = await actor.callLogs();
+  assert.equal(logs.length, 1);
+  assert.equal(logs[0].reason_type, "overdue_ticket");
+});
+
 test("log_call permanently stores every reason type and returns its exact next instruction", async () => {
   const { env, actor } = fakeEnvironment();
   const caller = "+919800000002";
@@ -651,10 +757,15 @@ test("log_call permanently stores every reason type and returns its exact next i
 
   for (const [index, item] of cases.entries()) {
     const reason = `Reason for ${item.reason_type}`;
+    const itemCaller = item.reason_type === "overdue_ticket" ? "+919800000003" : caller;
+    const conversation = index === 0 ? null : `conversation-${index}`;
+    if (item.reason_type === "overdue_ticket") {
+      await callTool(env, "get_ticket_status", {}, itemCaller, conversation!);
+    }
     const result = await callAction(env, "log_call", {
       reason_type: item.reason_type,
       reason,
-    }, caller, index === 0 ? null : `conversation-${index}`);
+    }, itemCaller, conversation);
     assert.equal(result.call_logged, "true", item.reason_type);
     assert.equal(result.next_step, "wrap_up", item.reason_type);
     assert.equal(result.next, item.next, item.reason_type);
@@ -667,7 +778,7 @@ test("log_call permanently stores every reason type and returns its exact next i
   for (const [index, item] of cases.entries()) {
     const entry = logs[index];
     assert.ok(entry.id);
-    assert.equal(entry.phone, caller);
+    assert.equal(entry.phone, item.reason_type === "overdue_ticket" ? "+919800000003" : caller);
     assert.equal(entry.conv_id, index === 0 ? "none" : `conversation-${index}`);
     assert.equal(entry.reason_type, item.reason_type);
     assert.equal(entry.reason, `Reason for ${item.reason_type}`);

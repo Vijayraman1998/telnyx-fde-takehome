@@ -40,11 +40,18 @@ export function asObject(value: unknown): JsonObject {
 }
 
 export function withoutNullValues(value: unknown): JsonObject {
-  return Object.fromEntries(Object.entries(asObject(value)).filter(([, field]) => field !== null));
+  return Object.fromEntries(Object.entries(asObject(value)).filter(([, field]) => field !== null && field !== ""));
 }
 
 export function normalise(value: string): string {
   return value.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+}
+
+export function areaMatchesOnFile(area: string, customer: Customer | undefined): boolean {
+  const supplied = normalise(area);
+  const onFile = normalise(customer?.address_short ?? "");
+  return supplied.length > 0 && onFile.length > 0 &&
+    (supplied.includes(onFile) || onFile.includes(supplied));
 }
 
 function matchScore(input: string, aliases: string[]): number {

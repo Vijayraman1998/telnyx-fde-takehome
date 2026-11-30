@@ -2,6 +2,7 @@ import { z } from "zod";
 import { PRODUCT_TYPES, PURCHASE_CHANNELS } from "../seed";
 import { ticketSpoken } from "../spoken";
 import {
+  areaMatchesOnFile,
   customerFor,
   desk,
   findCatalogProduct,
@@ -58,6 +59,27 @@ export const installationValidationError = (): JsonObject =>
 export const installationSystemError = (): JsonObject => errorResult(SYSTEM_ERROR_NEXT);
 
 export async function registerInstallation(args: Args, context: ToolContext): Promise<JsonObject> {
+  const existing = await retryState(() => desk(context.env).openInstallation(
+    context.meta.caller ?? "",
+    args.product_type,
+  ));
+  if (existing && (args.purchase_channel === "online" || existing.id !== context.progress?.installation?.ticket_id)) {
+    return {
+      ...installationDuplicateResult(existing),
+      address_to_confirm: existing.address_to_confirm === true ? "true" : "false",
+    };
+  }
+
+  if (context.progress?.current_request === "complaint") {
+    return {
+      installation_result: "wrong_tool",
+      ticket_id: "",
+      ticket_spoken: "",
+      address_to_confirm: "false",
+      next: "The caller is reporting a problem with this product, not a new installation. Call create_complaint instead with the details you collected.",
+    };
+  }
+
   if (args.purchase_channel === "online") {
     return {
       installation_result: "online_order",
@@ -76,6 +98,14 @@ export async function registerInstallation(args: Args, context: ToolContext): Pr
     type: args.product_type,
     name_spoken: productNameSpoken(args.product, args.model, catalog, onFile),
   };
+  const useOnFilePincode = areaMatchesOnFile(args.area ?? "", customer) &&
+    (args.pincode_unknown === true || args.pincode === undefined);
+  const pincodeUnknown = useOnFilePincode ? false : args.pincode_unknown;
+  const pincode = useOnFilePincode
+    ? customer?.pincode ?? ""
+    : pincodeUnknown === true
+      ? "111111"
+      : args.pincode ?? customer?.pincode ?? "";
   const outcome = await retryState(() => desk(context.env).registerInstallation({
     phone: context.meta.caller ?? "",
     conv_id: context.meta.conv,
@@ -84,8 +114,8 @@ export async function registerInstallation(args: Args, context: ToolContext): Pr
     purchase_date: args.purchase_date ?? "",
     whatsapp: args.whatsapp!,
     area: args.area!,
-    pincode: args.pincode_unknown === true ? "111111" : args.pincode ?? customer?.pincode ?? "",
-    pincode_unknown: args.pincode_unknown,
+    pincode,
+    pincode_unknown: pincodeUnknown,
   }));
 
   if (outcome.result === "duplicate" && outcome.ticket) {

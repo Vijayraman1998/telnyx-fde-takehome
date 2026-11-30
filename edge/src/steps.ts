@@ -43,6 +43,7 @@ export interface Progress {
   area_spoken: string;
   product: ProductProgress | null;
   current_request: "none" | "complaint" | "installation";
+  ticket_overdue: boolean;
   purchase_channel: PurchaseChannel | null;
   whatsapp: boolean | null;
   complaint: TicketProgress | null;
@@ -77,6 +78,7 @@ export function emptyProgress(updated_at = new Date().toISOString()): Progress {
     area_spoken: "",
     product: null,
     current_request: "none",
+    ticket_overdue: false,
     purchase_channel: null,
     whatsapp: null,
     complaint: null,
@@ -173,6 +175,10 @@ export function applyToolResult(
       break;
 
     case "register_installation":
+      if (result.installation_result === "wrong_tool") {
+        next.current_request = "complaint";
+        break;
+      }
       next.current_request = "installation";
       keepPurchaseDetails(next, rawArgs);
       if (result.installation_result === "registered" || result.installation_result === "duplicate") {
@@ -185,6 +191,10 @@ export function applyToolResult(
         next.purchase_channel = null;
         next.whatsapp = null;
       }
+      break;
+
+    case "get_ticket_status":
+      if (result.ticket_overdue === "true") next.ticket_overdue = true;
       break;
 
     case "log_call":
