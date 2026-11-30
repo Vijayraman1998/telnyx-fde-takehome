@@ -42,7 +42,18 @@ function pincodeGuard(
 ): JsonObject | null {
   if (args.pincode_unknown === true) return null;
   if (typeof args.pincode !== "string" || !/^\d{6}$/.test(args.pincode)) return null;
-  const onFilePincode = customerFor(caller)?.pincode ?? "";
+  const customer = customerFor(caller);
+  const onFilePincode = customer?.pincode ?? "";
+  if ((resultField === "complaint_result" || args.purchase_channel !== "online") &&
+      typeof args.area === "string" && args.area.trim().length > 0 &&
+      !areaMatchesOnFile(args.area, customer) && args.pincode === onFilePincode) {
+    const toolName = resultField === "complaint_result" ? "create_complaint" : "register_installation";
+    return {
+      [resultField]: "missing_details",
+      missing: ["pincode"],
+      next: `The visit is at a new address, so the pincode on file does not apply. Ask the caller for the pincode of the new address, or pass pincode_unknown true if they do not know it, then call ${toolName} again.`,
+    };
+  }
   const needsCheck = !onFilePincode || args.pincode !== onFilePincode;
   if (needsCheck && (!progress.pincode_ok || progress.checked_pincode !== args.pincode)) {
     return {

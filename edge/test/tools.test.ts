@@ -560,6 +560,120 @@ test("an on-file installation area with pincode_unknown uses the file pincode wi
   assert.doesNotMatch(ticket?.status ?? "", /location to be confirmed/);
 });
 
+test("a new visit area with the file pincode asks for the new pincode and creates nothing", async () => {
+  const caller = "+919800000001";
+  const area = "my mother's flat on M G Road, near the metro station";
+  const cases = [
+    { name: "create_complaint", resultField: "complaint_result", args: complaintArgs({ area }) },
+    { name: "register_installation", resultField: "installation_result", args: installationArgs({ area, purchase_channel: "canteen" }) },
+  ] as const;
+
+  for (const item of cases) {
+    const { env, actor } = fakeEnvironment();
+    if (item.name === "create_complaint") {
+      await lookup(env, {
+        product_type: "fan",
+        product: "Insight-G ceiling fan",
+        problem: "It only hums and does not spin",
+      }, caller);
+    }
+    const result = await callAction(env, item.name, { ...item.args, pincode: "560034" }, caller);
+    assert.equal(result[item.resultField], "missing_details", item.name);
+    assert.deepEqual(result.missing, ["pincode"], item.name);
+    assert.equal(result.next, `The visit is at a new address, so the pincode on file does not apply. Ask the caller for the pincode of the new address, or pass pincode_unknown true if they do not know it, then call ${item.name} again.`, item.name);
+    assert.deepEqual(await actor.tickets(caller), [], item.name);
+  }
+});
+
+test("a checked pincode for a new visit area creates tickets with the matching address", async () => {
+  const caller = "+919800000001";
+  const area = "my mother's flat on M G Road, near the metro station";
+  const cases = [
+    { name: "create_complaint", resultField: "complaint_result", outcome: "created", args: complaintArgs({ area }) },
+    { name: "register_installation", resultField: "installation_result", outcome: "registered", args: installationArgs({ area, purchase_channel: "canteen" }) },
+  ] as const;
+
+  for (const item of cases) {
+    const { env, actor } = fakeEnvironment();
+    if (item.name === "create_complaint") {
+      await lookup(env, {
+        product_type: "fan",
+        product: "Insight-G ceiling fan",
+        problem: "It only hums and does not spin",
+      }, caller);
+    }
+    await callTool(env, "check_pincode", { pincode: "560001" }, caller);
+    const result = await callAction(env, item.name, { ...item.args, pincode: "560001" }, caller);
+    assert.equal(result[item.resultField], item.outcome, item.name);
+    const ticket = (await actor.tickets(caller)).find((candidate) => candidate.id === result.ticket_id);
+    assert.equal(ticket?.area, area, item.name);
+    assert.equal(ticket?.pincode, "560001", item.name);
+  }
+});
+
+test("on-file area variants with the file pincode still create complaints and installations", async () => {
+  const caller = "+919800000001";
+  const cases = [
+    {
+      name: "create_complaint",
+      resultField: "complaint_result",
+      outcome: "created",
+      args: complaintArgs({ area: "  NEAR FORUM-MALL / KORAMANGALA  " }),
+    },
+    {
+      name: "register_installation",
+      resultField: "installation_result",
+      outcome: "registered",
+      args: installationArgs({ area: "Koramangala" }),
+    },
+  ] as const;
+
+  for (const item of cases) {
+    const { env, actor } = fakeEnvironment();
+    if (item.name === "create_complaint") {
+      await lookup(env, {
+        product_type: "fan",
+        product: "Insight-G ceiling fan",
+        problem: "It only hums and does not spin",
+      }, caller);
+    }
+    const result = await callAction(env, item.name, { ...item.args, pincode: "560034" }, caller);
+    assert.equal(result[item.resultField], item.outcome, item.name);
+    const ticket = (await actor.tickets(caller)).find((candidate) => candidate.id === result.ticket_id);
+    assert.equal(ticket?.pincode, "560034", item.name);
+  }
+});
+
+test("pincode_unknown applies at a new area even if the file pincode is still supplied", async () => {
+  const caller = "+919800000001";
+  const area = "my mother's flat on M G Road, near the metro station";
+  const cases = [
+    { name: "create_complaint", resultField: "complaint_result", outcome: "created", args: complaintArgs({ area }) },
+    { name: "register_installation", resultField: "installation_result", outcome: "registered", args: installationArgs({ area }) },
+  ] as const;
+
+  for (const item of cases) {
+    const { env, actor } = fakeEnvironment();
+    if (item.name === "create_complaint") {
+      await lookup(env, {
+        product_type: "fan",
+        product: "Insight-G ceiling fan",
+        problem: "It only hums and does not spin",
+      }, caller);
+    }
+    const result = await callAction(env, item.name, {
+      ...item.args,
+      pincode: "560034",
+      pincode_unknown: true,
+    }, caller);
+    assert.equal(result[item.resultField], item.outcome, item.name);
+    assert.equal(result.address_to_confirm, "true", item.name);
+    const ticket = (await actor.tickets(caller)).find((candidate) => candidate.id === result.ticket_id);
+    assert.equal(ticket?.pincode, "111111", item.name);
+    assert.equal(ticket?.address_to_confirm, true, item.name);
+  }
+});
+
 test("a product lookup after an installation asks where the product was bought", async () => {
   const { env, actor } = fakeEnvironment();
   const caller = "+919800000002";
@@ -803,19 +917,19 @@ test("log_call permanently stores every reason type and returns its exact next i
   const caller = "+919800000002";
   const cases = [{
     reason_type: "agent_request",
-    next: "Tell the caller no agent is available right now and that the call is logged, then close the call.",
+    next: "Tell the caller no agent is available right now, that the call is logged and someone from the service team will get back to them, then say goodbye.",
   }, {
     reason_type: "other_language",
-    next: "Tell the caller you can only understand English, that the call is logged and someone from the service team will get back to them soon, then close the call.",
+    next: "Tell the caller you can only understand English, that the call is logged and someone from the service team will get back to them soon, then say goodbye.",
   }, {
     reason_type: "not_understood",
-    next: "Tell the caller you are having trouble understanding them and that the call is logged, then close the call.",
+    next: "Tell the caller you are having trouble understanding them and that the call is logged, then say goodbye.",
   }, {
     reason_type: "overdue_ticket",
-    next: "Apologise briefly, tell the caller the call is logged and someone from the service team will get back to them soon, then close the call.",
+    next: "Apologise briefly, tell the caller the call is logged and someone from the service team will get back to them soon, then say goodbye.",
   }, {
     reason_type: "other",
-    next: "Apologise briefly, tell the caller the call is logged and someone from the service team will get back to them soon, then close the call.",
+    next: "Apologise briefly, tell the caller the call is logged and someone from the service team will get back to them soon, then say goodbye.",
   }] as const;
 
   for (const [index, item] of cases.entries()) {

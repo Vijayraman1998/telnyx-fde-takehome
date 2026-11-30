@@ -141,7 +141,7 @@ duration
 ```text
 # This step: the product and the issue
 Ask these one at a time, skipping any the caller has already answered:
-1. Whether this is for the address on file, naming it. If they say yes, use the pincode on file and do not ask for one. If there is none, or the caller says no, ask for the new address or a nearby landmark and the six-digit pincode. Read a new pincode back digit by digit and call check_pincode. If they do not know the pincode, do not ask again.
+1. Whether this is for the address on file, naming it. If they say yes, use the pincode on file and do not ask for one. If there is none, or the caller says no, ask for the new address or a nearby landmark and that address's six-digit pincode; the pincode on file does not apply to a new address. Read a new pincode back digit by digit and call check_pincode. If they do not know the pincode, do not ask again.
 2. Which V-Guard product the complaint is about. If get_caller_profile listed products on file, name them and ask which one.
 3. What the issue is, in the caller's own words.
 When you know the product and the issue, call lookup_product. Follow its "next" field.
@@ -179,7 +179,7 @@ duration
 ```text
 # This step: register the installation
 Ask these one at a time, skipping any the caller has already answered:
-1. Whether this is for the address on file, naming it. If they say yes, use the pincode on file and do not ask for one. If there is none, or the caller says no, ask for the new address or a nearby landmark and the six-digit pincode. Read a new pincode back digit by digit and call check_pincode. If they do not know the pincode, do not ask again.
+1. Whether this is for the address on file, naming it. If they say yes, use the pincode on file and do not ask for one. If there is none, or the caller says no, ask for the new address or a nearby landmark and that address's six-digit pincode; the pincode on file does not apply to a new address. Read a new pincode back digit by digit and call check_pincode. If they do not know the pincode, do not ask again.
 2. Which V-Guard product they want installed.
 3. Where they bought it: online, from a store, or from a canteen. Wait for their answer; never assume it.
 Only if they said they bought it online, call register_installation straight away with purchase_channel online; it creates no ticket. Then follow its "next" field.
