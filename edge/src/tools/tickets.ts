@@ -19,10 +19,13 @@ export const ticketStatusSystemError = (): JsonObject => errorResult(SYSTEM_ERRO
 
 function spokenTicket(ticket: Ticket): JsonObject {
   return {
+    ticket_id: ticket.id,
     ticket_spoken: ticketSpoken(ticket.id),
+    type_spoken: ticket.type,
     product_spoken: ticket.product.name_spoken,
     status_spoken: ticket.status,
     visit_spoken: visitSpoken(ticket.visit_window.start, ticket.visit_window.end),
+    area_spoken: ticket.area ?? "",
   };
 }
 
@@ -52,15 +55,23 @@ export async function getTicketStatus(args: Args, context: ToolContext): Promise
     };
   }
 
-  const overdue = tickets.some((ticket) => ticket.overdue);
+  if (tickets.length > 1) {
+    return {
+      ticket_result: "several",
+      ticket_count: tickets.length,
+      tickets: tickets.map(spokenTicket),
+      ticket_overdue: "false",
+      next: "Tell the caller how many tickets are on this number and list each one briefly: whether it is an installation or a complaint, and the product. Then ask which one they want the status of, and call get_ticket_status with that ticket number.",
+    };
+  }
+
+  const overdue = tickets[0].overdue;
   return {
-    ticket_result: tickets.length === 1 ? "found" : "several",
+    ticket_result: "found",
     tickets: tickets.map(spokenTicket),
     ticket_overdue: overdue ? "true" : "false",
     next: overdue
       ? "Apologise that the ticket is overdue, give the returned status and visit window, and tell the caller you will log the call so someone gets back to them."
-      : tickets.length > 1
-        ? "Ask which ticket the caller means, referring to the products in the returned tickets."
-        : "Give the caller the returned ticket status and visit window in plain spoken language, then ask if they need anything else.",
+      : "Give the caller the returned ticket status and visit window in plain spoken language, then ask if they need anything else.",
   };
 }

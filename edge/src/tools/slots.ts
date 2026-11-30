@@ -1,9 +1,21 @@
 import { z } from "zod";
 import { visitSpoken } from "../spoken";
-import { desk, retryState, SYSTEM_ERROR_NEXT, type JsonObject } from "./common";
+import {
+  asObject,
+  customerFor,
+  desk,
+  findCatalogProduct,
+  findCustomerProduct,
+  installationDuplicateResult,
+  normalise,
+  retryState,
+  SYSTEM_ERROR_NEXT,
+  type JsonObject,
+} from "./common";
 import type { ToolContext } from "./types";
 
 export const slotsSchema = z.object({
+  product: z.string().min(1),
   pincode: z.string().regex(/^\d{6}$/).optional(),
   visit_place_confirmed: z.boolean(),
 }).strict();
@@ -18,8 +30,14 @@ export const placeNotConfirmed = (): JsonObject => ({
 });
 
 export const slotsValidationError = (args?: unknown): JsonObject => {
-  if (typeof args !== "object" || args === null || !("visit_place_confirmed" in args)) {
-    return placeNotConfirmed();
+  const input = asObject(args);
+  if (input.visit_place_confirmed !== true) return placeNotConfirmed();
+  if (typeof input.product !== "string" || input.product.trim().length === 0) {
+    return {
+      slots: [],
+      booking_result: "error",
+      next: "Ask which product needs installing, then retry get_slots.",
+    };
   }
   return {
     slots: [],
@@ -42,6 +60,13 @@ export function spokenSlots(slots: Array<{ slot_id: string; start: string; end: 
 
 export async function getSlots(args: Args, context: ToolContext): Promise<JsonObject> {
   if (args.visit_place_confirmed !== true) return placeNotConfirmed();
+  const customer = customerFor(context.meta.caller);
+  const onFile = findCustomerProduct(args.product, customer);
+  const catalog = onFile ? findCatalogProduct(onFile.type) : findCatalogProduct(args.product);
+  const productType = onFile?.type ?? catalog?.type ?? normalise(args.product);
+  const duplicate = await retryState(() => desk(context.env).openInstallation(context.meta.caller ?? "", productType));
+  if (duplicate) return { ...installationDuplicateResult(duplicate), slots: [] };
+
   const slots = await retryState(() => desk(context.env).slots());
   return {
     slots: spokenSlots(slots),

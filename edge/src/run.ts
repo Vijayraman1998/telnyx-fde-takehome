@@ -1,6 +1,6 @@
 import { nextStep, type Progress } from "./steps";
 import { TOOLS } from "./tools";
-import { asObject, desk, type JsonObject } from "./tools/common";
+import { asObject, customerFor, desk, type JsonObject } from "./tools/common";
 import type { CallerMeta } from "./tools/types";
 
 export type ToolMode = "mcp" | "action";
@@ -39,12 +39,22 @@ function complaintGuard(args: JsonObject, progress: Progress): JsonObject | null
   return null;
 }
 
-function bookingGuard(args: JsonObject, slots_offered: string[]): JsonObject | null {
-  if (typeof args.slot_id !== "string" || !slots_offered.includes(args.slot_id)) {
+function bookingGuard(args: JsonObject, progress: Progress, caller: string | null): JsonObject | null {
+  if (typeof args.slot_id !== "string" || !progress.slots_offered.includes(args.slot_id)) {
     return { booking_result: "blocked", reason: "slot_not_offered" };
   }
   if (args.caller_confirmed !== true || typeof args.summary !== "string" || args.summary.trim().length === 0) {
     return { booking_result: "blocked", reason: "caller_confirmation_required" };
+  }
+  const onFilePincode = customerFor(caller)?.pincode ?? "";
+  const suppliedPincode = typeof args.pincode === "string" ? args.pincode : "";
+  const pincode = suppliedPincode || onFilePincode;
+  const needsCheck = !onFilePincode || (suppliedPincode.length > 0 && suppliedPincode !== onFilePincode);
+  if (needsCheck && (!progress.pincode_ok || progress.checked_pincode !== pincode)) {
+    return {
+      booking_result: "pincode_not_checked",
+      next: "Read the visit pincode back digit by digit and call check_pincode before booking.",
+    };
   }
   return null;
 }
@@ -53,6 +63,7 @@ function actionPrerequisite(
   name: string,
   rawArgs: unknown,
   progress: Progress,
+  caller: string | null,
 ): JsonObject | null {
   const args = asObject(rawArgs);
   if (name === "create_complaint") {
@@ -73,7 +84,7 @@ function actionPrerequisite(
         other_slots: [],
       };
     }
-    return bookingGuard(args, progress.slots_offered);
+    return bookingGuard(args, progress, caller);
   }
   return null;
 }
@@ -122,7 +133,7 @@ export async function executeTool(
       next: `${name} is not available in this step through MCP. Continue with the available read-only tools and use the scoped action only when its step offers it.`,
     };
   } else {
-    const prerequisite = mode === "action" ? actionPrerequisite(name, rawArgs, progress) : null;
+    const prerequisite = mode === "action" ? actionPrerequisite(name, rawArgs, progress, meta.caller) : null;
     if (prerequisite) {
       payload = prerequisite;
     } else {

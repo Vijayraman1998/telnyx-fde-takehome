@@ -81,6 +81,10 @@ test("lookup_product expired, unknown and invalid branches use their own steps",
 
 test("get_slots returns confirm_and_book only when slots were offered", () => {
   const initial = emptyProgress(NOW);
+  assert.deepEqual(nextStep(initial, "get_slots", {
+    booking_result: "duplicate",
+    next: "Tell the caller about the existing installation.",
+  }), { next_step: "wrap_up", next: "Tell the caller about the existing installation." });
   const result = nextStep(initial, "get_slots", {
     slots: [{ slot_id: "slot-1", spoken: "tomorrow morning" }],
   });
@@ -147,7 +151,18 @@ test("book_installation handles guards, success, slot contention and validation"
     booking_result: "blocked",
     reason: "caller_confirmation_required",
   }).next_step, "confirm_and_book");
+  assert.deepEqual(nextStep(initial, "book_installation", {
+    booking_result: "pincode_not_checked",
+    next: "Read the visit pincode back digit by digit and call check_pincode before booking.",
+  }), {
+    next_step: "confirm_place",
+    next: "Read the visit pincode back digit by digit and call check_pincode before booking.",
+  });
   assert.equal(nextStep(initial, "book_installation", { booking_result: "booked" }).next_step, "wrap_up");
+  assert.deepEqual(nextStep(initial, "book_installation", {
+    booking_result: "duplicate",
+    next: "Tell the caller about the existing installation.",
+  }), { next_step: "wrap_up", next: "Tell the caller about the existing installation." });
   const contention = nextStep(initial, "book_installation", {
     booking_result: "slot_taken",
     other_slots: [{ slot_id: "slot-new" }],
@@ -228,8 +243,9 @@ test("applyToolResult updates all typed progress fields without mutating the pri
     pincode_serviceable: "true",
     area_spoken: "Koramangala, Bengaluru",
     customer_first_name: "Priya",
-  });
+  }, { pincode: "560034" });
   assert.equal(progress.pincode_ok, true);
+  assert.equal(progress.checked_pincode, "560034");
   assert.equal(progress.area_spoken, "Koramangala, Bengaluru");
 
   progress = applyToolResult(progress, "lookup_product", {

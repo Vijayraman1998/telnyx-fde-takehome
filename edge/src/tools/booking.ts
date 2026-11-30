@@ -5,6 +5,7 @@ import {
   desk,
   findCatalogProduct,
   findCustomerProduct,
+  installationDuplicateResult,
   normalise,
   productNameSpoken,
   retryState,
@@ -18,6 +19,8 @@ export const bookingSchema = z.object({
   slot_id: z.string().min(1),
   product: z.string().min(1),
   model: z.string().min(1).optional(),
+  area: z.string().min(1),
+  pincode: z.string().regex(/^\d{6}$/).optional(),
   caller_confirmed: z.boolean(),
   summary: z.string(),
 }).strict();
@@ -52,7 +55,13 @@ export async function bookInstallation(args: Args, context: ToolContext): Promis
     phone: context.meta.caller ?? "",
     conv_id: context.meta.conv,
     product,
+    area: args.area,
+    pincode: args.pincode ?? customer?.pincode ?? "",
   }));
+
+  if (outcome.duplicate && outcome.ticket) {
+    return { ...installationDuplicateResult(outcome.ticket), other_slots: [] };
+  }
 
   return {
     booking_result: outcome.ok ? "booked" : "slot_taken",

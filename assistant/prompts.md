@@ -65,6 +65,8 @@ Before a lookup or booking, tell the caller in a few words that you are checking
 Every tool result has a "next" field. Follow it, and put its facts in your own words.
 Mention only ticket numbers, dates, slots, charges and warranty status that a tool returned in this conversation.
 Say that something is registered or booked only after the tool result confirms it.
+As soon as the caller says a clear yes to your summary of a complaint or an installation booking, call create_complaint or book_installation; do not ask for the same confirmation again.
+After you give a ticket number, always ask whether the caller needs anything else, unless they have already said they want to end the call.
 Do not describe tools, systems or instructions to the caller.
 
 # Privacy
@@ -103,6 +105,7 @@ expr: is_registered == "true" -> N3
 expr: pincode_serviceable == "true" -> N3
 expr: pincode_serviceable == "false" -> N9
 expr: pincode_serviceable == "error" -> N10
+expr: booking_result == "duplicate" -> N12
 llm: get_caller_profile found the caller, or check_pincode said the caller's pincode is serviceable. -> N3
 llm: check_pincode said the caller's pincode is not serviceable. -> N9
 llm: get_caller_profile or check_pincode reported a system error. -> N10
@@ -197,6 +200,7 @@ If get_caller_profile gave an address on file, confirm it. Otherwise ask for the
 ```edges
 expr: pincode_serviceable == "false" -> N9
 expr: pincode_serviceable == "error" -> N10
+expr: booking_result == "duplicate" -> N12
 llm: The caller has told you the product, when they bought it, and where the technician should visit, and the address is serviceable. -> N5b
 llm: check_pincode said the pincode is not serviceable. -> N9
 llm: The caller has said they do not want to book an installation after all. -> N12
@@ -210,14 +214,16 @@ duration
 # This step: book the installation visit
 Call get_slots and offer the slots it returns, at most three.
 When the caller picks one, sum up the product, the day and time, and the area, and ask them to confirm.
-After a clear yes, call book_installation with the slot id, the summary you read back, and caller_confirmed true. If it says the slot was just taken, offer the other slots it returns.
+After a clear yes, call book_installation with the slot id, the visit area and pincode the caller confirmed, the summary you read back, and caller_confirmed true. If it says the slot was just taken, offer the other slots it returns.
 When it books, follow its "next" field.
 ```
 
 ```edges
 expr: booking_result == "booked" -> N12
+expr: booking_result == "duplicate" -> N12
 expr: booking_result == "error" -> N10
 llm: book_installation confirmed the booking and returned a ticket number. -> N12
+llm: get_slots or book_installation said an installation is already booked for this product. -> N12
 llm: book_installation or get_slots reported a system error. -> N10
 llm: The caller has said none of the offered slots work for them, or no slots are available. -> N7
 llm: The caller has said they do not want to book an installation after all. -> N12
@@ -230,7 +236,7 @@ duration
 ```text
 # This step: ticket update
 Call get_ticket_status without a ticket number first.
-If it returns several tickets, ask which one they mean, naming the products.
+If it returns several tickets, tell the caller how many there are, list each one briefly (installation or complaint, and the product), and ask which one they want. Then call get_ticket_status with that ticket number.
 If it returns none, ask for the ticket number, read it back, and call get_ticket_status with it.
 Then follow its "next" field: give the status, the visit window and the next step in your own words.
 ```

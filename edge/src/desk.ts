@@ -53,12 +53,15 @@ export interface BookInstallationInput {
   phone: string;
   conv_id?: string;
   product: ProductRef;
+  area: string;
+  pincode: string;
 }
 
 export interface BookInstallationResult {
   ok: boolean;
   ticket: Ticket | null;
   other_slots: InstallationSlot[];
+  duplicate?: boolean;
 }
 
 function emptyState(): StoredState {
@@ -318,12 +321,25 @@ export class ServiceDesk extends StatefulActor {
         visit_window: complaintWindow(new Date(), priority),
         overdue: false,
         phone: input.phone,
+        area: input.area,
+        pincode: input.pincode,
       };
       state.tickets.push(ticket);
       rememberConversationTicket(state, ticket.id, input.conv_id);
       await this.ctx.storage.put("service-desk", state);
       return { result: "created" as const, ticket: { ...ticket }, priority };
     });
+  }
+
+  async openInstallation(phone: string, productType: string): Promise<Ticket | null> {
+    const state = await this._state();
+    const ticket = [...TICKETS, ...state.tickets].find((candidate) =>
+      candidate.phone === phone && candidate.type === "installation" &&
+      !/completed|closed/i.test(candidate.status) && candidate.product.type === productType,
+    );
+    return ticket
+      ? { ...ticket, product: { ...ticket.product }, visit_window: { ...ticket.visit_window } }
+      : null;
   }
 
   async bookInstallation(input: BookInstallationInput): Promise<BookInstallationResult> {
@@ -336,6 +352,11 @@ export class ServiceDesk extends StatefulActor {
       return { ok: true as const, ticket, other_slots: [] };
     });
     if (existing) return existing;
+
+    const duplicate = await this.openInstallation(input.phone, input.product.type);
+    if (duplicate) {
+      return { ok: false, duplicate: true, ticket: duplicate, other_slots: [] };
+    }
 
     const taken = await this.takeSlot(input.slot_id);
     if (!taken.ok) {
@@ -366,6 +387,8 @@ export class ServiceDesk extends StatefulActor {
         visit_window: { start: selected.start, end: selected.end },
         overdue: false,
         phone: input.phone,
+        area: input.area,
+        pincode: input.pincode,
       };
       state.tickets.push(ticket);
       rememberConversationTicket(state, ticket.id, input.conv_id);

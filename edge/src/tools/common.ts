@@ -1,8 +1,22 @@
-import { CATALOG, CUSTOMERS, type CatalogProduct, type Customer, type CustomerProduct } from "../seed";
+import { CATALOG, CUSTOMERS, type CatalogProduct, type Customer, type CustomerProduct, type Ticket } from "../seed";
+import { ticketSpoken, visitSpoken } from "../spoken";
 
 export type JsonObject = Record<string, unknown>;
 
 export const SYSTEM_ERROR_NEXT = "Apologise that the service system is unavailable and suggest calling again in a few minutes; offer to log the call.";
+
+const INSTALLATION_DUPLICATE_NEXT = "Tell the caller an installation is already booked for this product on this number, give its ticket number, status and visit window using the spoken forms, and do not book another. Then ask if they need anything else.";
+
+export function installationDuplicateResult(ticket: Ticket): JsonObject {
+  return {
+    booking_result: "duplicate",
+    ticket_id: ticket.id,
+    ticket_spoken: ticketSpoken(ticket.id),
+    status_spoken: ticket.status,
+    visit_spoken: visitSpoken(ticket.visit_window.start, ticket.visit_window.end),
+    next: INSTALLATION_DUPLICATE_NEXT,
+  };
+}
 
 export function asObject(value: unknown): JsonObject {
   return typeof value === "object" && value !== null && !Array.isArray(value)

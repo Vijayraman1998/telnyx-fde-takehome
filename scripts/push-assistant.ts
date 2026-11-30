@@ -47,10 +47,12 @@ const ACTION_TOOL_SPECS: Record<ActionToolName, ActionToolSpec> = {
       slot_id: { type: "string" },
       product: { type: "string" },
       model: { type: "string" },
+      area: { type: "string", description: "the visit address or landmark the caller confirmed" },
+      pincode: { type: "string", description: "the confirmed six-digit visit pincode" },
       caller_confirmed: { type: "boolean" },
       summary: { type: "string" },
     },
-    required: ["slot_id", "product", "caller_confirmed", "summary"],
+    required: ["slot_id", "product", "area", "caller_confirmed", "summary"],
     resultVariable: "booking_result",
   },
   request_human: {
@@ -405,9 +407,9 @@ function buildFlow(parsed: ParsedPrompts, toolIds: ToolIds): ParsedFlow {
     }
 
     const position = positionFor(raw.id, index);
-    const actionFields = raw.actions
+    const actionFields = raw.nodeKind === "prompt" && raw.id !== "N13"
       ? {
-          shared_tool_ids: raw.actions.map((name) => toolIds[name]),
+          shared_tool_ids: ACTION_TOOL_NAMES.map((name) => toolIds[name]),
           tools_mode: "append" as const,
         }
       : {};
@@ -537,10 +539,9 @@ function edgeCounts(edges: FlowEdge[]): { expression: number; llm: number; defau
 
 function printSummary(assistantId: string, flow: ParsedFlow): void {
   const counts = edgeCounts(flow.edges);
-  const actionNodes = flow.nodes.filter((node) => node.shared_tool_ids !== undefined).length;
   console.log(
     `assistant=${assistantId} nodes=${flow.nodes.length} edges=${flow.edges.length} ` +
-      `expression=${counts.expression} llm=${counts.llm} default=${counts.default} actions=${actionNodes}`,
+      `expression=${counts.expression} llm=${counts.llm} default=${counts.default} actions=every-step`,
   );
 }
 

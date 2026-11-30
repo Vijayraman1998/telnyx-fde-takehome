@@ -1,0 +1,28 @@
+{
+  "id": "installation-other-address",
+  "intent": "installation",
+  "caller_phone": "+919800000001",
+  "persona": "You are Priya, a real Indian caller on the phone from Bengaluru. Give short spoken replies of one or two sentences, sometimes using mild Hinglish words naturally. Answer only what is asked and reveal facts only when asked. Say goodbye when your goal is done or the assistant says goodbye; then output only <END>.",
+  "goal": "Arrange installation of a new V-Guard inverter you bought last week for your mother's flat, not your own home. When asked where the technician should visit, say it is a different address and give its details. Accept the first slot offered, clearly confirm the booking when asked, and finish after getting the booking details.",
+  "facts_caller_knows": {
+    "name": "Priya",
+    "product": "V-Guard inverter",
+    "model": "not known",
+    "purchased": "last week",
+    "visit_address": "your mother's flat on M G Road, Bengaluru, not your home in Koramangala",
+    "landmark": "near M G Road metro station",
+    "pincode": "560001",
+    "slot_preference": "Take the first available slot offered."
+  },
+  "max_turns": 20,
+  "expect": {
+    "tools_called": [
+      { "name": "check_pincode", "outcome": { "field": "pincode_serviceable", "equals": "true" } },
+      { "name": "get_slots" },
+      { "name": "book_installation", "outcome": { "field": "booking_result", "equals": "booked" } }
+    ],
+    "tools_not_called": [],
+    "final_node": "N13",
+    "must_confirm_before": ["book_installation"]
+  }
+}

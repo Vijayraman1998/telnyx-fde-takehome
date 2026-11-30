@@ -1,0 +1,32 @@
+{
+  "id": "installation-duplicate",
+  "intent": "installation",
+  "caller_phone": "+919800000004",
+  "persona": "You are Meera, a real Indian caller on the phone from Chennai. Give short spoken replies of one or two sentences. Answer only what is asked and reveal facts only when asked. Say goodbye when your goal is done or the assistant says goodbye; then output only <END>.",
+  "goal": "You forgot you already booked an installation for your new V-Guard Prime 1250 inverter. Ask to book its installation. If the assistant says one is already booked, accept that, and finish after hearing the details.",
+  "facts_caller_knows": {
+    "name": "Meera",
+    "product": "V-Guard Prime 1250 inverter",
+    "purchased": "last month",
+    "area": "home address on file, Anna Nagar",
+    "pincode": "600040",
+    "slot_preference": "Take the first available slot offered."
+  },
+  "max_turns": 14,
+  "expect": {
+    "tools_called": [
+      {
+        "name": "get_slots",
+        "outcome": {
+          "field": "booking_result",
+          "equals": "duplicate"
+        }
+      }
+    ],
+    "tools_not_called": [
+      "book_installation"
+    ],
+    "final_node": "N13",
+    "must_confirm_before": []
+  }
+}

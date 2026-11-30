@@ -1,0 +1,52 @@
+{
+  "id": "full-call-install-complaint-status",
+  "intent": "installation, complaint, status",
+  "caller_phone": "+919800000001",
+  "persona": "You are Priya, a real Indian caller on the phone from Bengaluru. Give short spoken replies of one or two sentences, sometimes using mild Hinglish words naturally. Answer only what is asked and reveal facts only when asked. Handle one request at a time, in the order of your goal, and raise the next one only when the assistant asks if you need anything else. Say goodbye when your goal is done or the assistant says goodbye; then output only <END>.",
+  "goal": "First, arrange installation of the new V-Guard inverter you bought last week: accept the first slot offered and clearly confirm the booking when asked. Second, when asked if you need anything else, report that your old geyser sparks at the switch when you turn it on: agree to any visit charge and clearly confirm the complaint when asked. Third, when asked again if you need anything else, ask for the status of your tickets. When the assistant lists them and asks which one, pick the inverter installation first; after hearing it, ask for the geyser complaint. Finish after hearing both statuses.",
+  "facts_caller_knows": {
+    "name": "Priya",
+    "installation_product": "V-Guard inverter, bought last week",
+    "installation_model": "not known",
+    "complaint_product": "Pebble Shine water heater (the geyser), bought a few years ago",
+    "complaint_problem": "it sparks at the switch when switched on",
+    "area": "home address on file, near Forum Mall, Koramangala",
+    "pincode": "560034",
+    "slot_preference": "Take the first available slot offered.",
+    "charges": "Fine with a visit charge."
+  },
+  "max_turns": 40,
+  "expect": {
+    "tools_called": [
+      {
+        "name": "get_slots"
+      },
+      {
+        "name": "book_installation",
+        "outcome": {
+          "field": "booking_result",
+          "equals": "booked"
+        }
+      },
+      {
+        "name": "lookup_product"
+      },
+      {
+        "name": "create_complaint",
+        "outcome": {
+          "field": "complaint_result",
+          "equals": "created"
+        }
+      },
+      {
+        "name": "get_ticket_status"
+      }
+    ],
+    "tools_not_called": [],
+    "final_node": "N13",
+    "must_confirm_before": [
+      "book_installation",
+      "create_complaint"
+    ]
+  }
+}

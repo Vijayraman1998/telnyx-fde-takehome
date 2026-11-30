@@ -41,6 +41,7 @@ export interface Progress {
   caller: "unknown" | "known" | "new";
   first_name: string;
   pincode_ok: boolean;
+  checked_pincode: string;
   area_spoken: string;
   product: ProductProgress | null;
   slots_offered: string[];
@@ -70,6 +71,7 @@ export function emptyProgress(updated_at = new Date().toISOString()): Progress {
     caller: "unknown",
     first_name: "",
     pincode_ok: false,
+    checked_pincode: "",
     area_spoken: "",
     product: null,
     slots_offered: [],
@@ -115,6 +117,10 @@ export function applyToolResult(progress: Progress, toolName: string, result: Js
     case "check_pincode":
       if (result.pincode_serviceable === "true" || result.pincode_serviceable === "false") {
         next.pincode_ok = result.pincode_serviceable === "true";
+        const args = typeof rawArgs === "object" && rawArgs !== null && !Array.isArray(rawArgs)
+          ? rawArgs as JsonObject
+          : {};
+        next.checked_pincode = next.pincode_ok ? text(args.pincode) : "";
         next.area_spoken = text(result.area_spoken);
         if (text(result.customer_first_name)) next.first_name = text(result.customer_first_name);
       }
@@ -258,6 +264,9 @@ export function nextStep(progress: Progress, toolName: string, result: JsonObjec
       ));
 
     case "get_slots":
+      if (result.booking_result === "duplicate") {
+        return guidance("wrap_up", suppliedInstruction(result, "Tell the caller about the existing installation and ask if they need anything else."));
+      }
       if (result.booking_result === "place_not_confirmed") {
         return guidance("confirm_place", suppliedInstruction(
           result,
@@ -297,6 +306,15 @@ export function nextStep(progress: Progress, toolName: string, result: JsonObjec
       ));
 
     case "book_installation":
+      if (result.booking_result === "duplicate") {
+        return guidance("wrap_up", suppliedInstruction(result, "Tell the caller about the existing installation and ask if they need anything else."));
+      }
+      if (result.booking_result === "pincode_not_checked") {
+        return guidance("confirm_place", suppliedInstruction(
+          result,
+          "Read the visit pincode back digit by digit and call check_pincode before booking.",
+        ));
+      }
       if (result.booking_result === "blocked") {
         if (result.reason === "slot_not_offered") {
           return guidance("offer_slots", "Call get_slots and offer the returned slots before asking the caller to choose one.");

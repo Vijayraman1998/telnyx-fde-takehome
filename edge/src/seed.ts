@@ -180,6 +180,8 @@ export interface Ticket {
   visit_window: { start: string; end: string };
   overdue: boolean;
   phone: string;
+  area?: string;
+  pincode?: string;
 }
 
 export const TICKETS: Ticket[] = [
