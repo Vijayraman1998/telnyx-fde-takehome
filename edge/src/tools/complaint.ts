@@ -71,6 +71,6 @@ export async function createComplaint(args: Args, context: ToolContext): Promise
     priority: outcome.priority ? "true" : "false",
     next: outcome.result === "duplicate"
       ? "Tell the caller an open complaint already exists for this product, give its ticket number and visit window, then ask if they need anything else."
-      : "Confirm that the complaint is registered, give the ticket number and visit window using the supplied spoken forms, then ask if they need anything else.",
+      : "Confirm that the complaint is registered, give the ticket number and visit window using the supplied spoken forms, and tell the caller that an SMS with the ticket number will be sent to the number they are calling from at the end of the call, where they can change the visit timing if needed. Then ask if they need anything else.",
   };
 }

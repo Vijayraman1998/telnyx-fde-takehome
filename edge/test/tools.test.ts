@@ -4,6 +4,8 @@ import { capture } from "../src/capture";
 import { ServiceDesk } from "../src/desk";
 import worker from "../src/index";
 import { handleMcp } from "../src/mcp";
+import { bookInstallation } from "../src/tools/booking";
+import { createComplaint } from "../src/tools/complaint";
 
 type Payload = Record<string, any>;
 
@@ -216,6 +218,37 @@ test("an open complaint for the same caller and product is a duplicate", async (
   const repeated = await callAction(env, "create_complaint", args, "+919800000003");
   assert.equal(repeated.complaint_result, "created");
   assert.equal(repeated.ticket_id, result.ticket_id);
+});
+
+test("complaint SMS guidance applies only to newly created complaints", async () => {
+  const { env } = fakeEnvironment();
+  const args = {
+    product: "geyser",
+    problem: "It is not heating",
+    area: "Koramangala",
+    pincode: "560034",
+    charges_accepted: true,
+    caller_confirmed: true,
+    summary: "The geyser is not heating; send a technician to Koramangala.",
+  };
+  const created = await createComplaint(args, {
+    env,
+    meta: { caller: "+919800000002", conv: "complaint-created", node: "N4e" },
+  });
+  assert.equal(created.complaint_result, "created");
+  assert.match(String(created.next), /SMS/);
+  assert.match(String(created.next), /calling from/);
+
+  const duplicate = await createComplaint({
+    ...args,
+    product: "stabilizer",
+    problem: "The output voltage is unstable",
+  }, {
+    env,
+    meta: { caller: "+919800000003", conv: "complaint-duplicate", node: "N4e" },
+  });
+  assert.equal(duplicate.complaint_result, "duplicate");
+  assert.doesNotMatch(String(duplicate.next), /SMS/);
 });
 
 test("takeSlot is atomic and the second take of the same slot fails", async () => {
@@ -732,6 +765,33 @@ test("a contended slot requires a fresh get_slots result before another booking 
 
   const booked = await callAction(env, "book_installation", { ...args, slot_id: replacement }, caller);
   assert.equal(booked.booking_result, "booked");
+});
+
+test("installation SMS guidance applies only to successful bookings", async () => {
+  const { env, actor } = fakeEnvironment();
+  const slots = await actor.slots();
+  const args = {
+    slot_id: slots[0].slot_id,
+    product: "geyser",
+    caller_confirmed: true,
+    summary: "Install the geyser in the selected slot at the supplied area.",
+  };
+  const booked = await bookInstallation(args, {
+    env,
+    meta: { caller: "+919800000002", conv: "installation-booked", node: "N5b" },
+  });
+  assert.equal(booked.booking_result, "booked");
+  assert.match(String(booked.next), /SMS/);
+  assert.match(String(booked.next), /calling from/);
+
+  const contendedSlot = slots[1].slot_id;
+  assert.deepEqual(await actor.takeSlot(contendedSlot), { ok: true });
+  const slotTaken = await bookInstallation({ ...args, slot_id: contendedSlot }, {
+    env,
+    meta: { caller: "+919800000002", conv: "installation-slot-taken", node: "N5b" },
+  });
+  assert.equal(slotTaken.booking_result, "slot_taken");
+  assert.doesNotMatch(String(slotTaken.next), /SMS/);
 });
 
 test("request_human has no guard, uses the none conversation with a warning, and is captured", async () => {

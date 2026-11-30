@@ -63,7 +63,7 @@ export async function bookInstallation(args: Args, context: ToolContext): Promis
       : "",
     other_slots: spokenSlots(outcome.other_slots),
     next: outcome.ok
-      ? "Confirm the installation booking, give the ticket number and visit window using the supplied spoken forms, then ask if they need anything else."
+      ? "Confirm the installation booking, give the ticket number and visit window using the supplied spoken forms, and tell the caller that an SMS with the ticket number will be sent to the number they are calling from at the end of the call, where they can change the visit timing if needed. Then ask if they need anything else."
       : outcome.other_slots.length > 0
         ? "Explain that the selected slot was just taken and offer the other available slots using their spoken forms."
         : "Explain that the selected slot and the other installation slots are no longer available, then offer to log the call so someone gets back to the caller.",
