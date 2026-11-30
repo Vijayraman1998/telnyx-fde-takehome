@@ -5,46 +5,72 @@
     "timeout_ms": 8000,
     "webhook": {
       "name": "create_complaint",
-      "description": "Register the complaint after the caller has confirmed your read-back of the product, problem and visit area.",
+      "description": "Use after lookup_product, once the caller has given the visit address, purchase place and WhatsApp answer. It immediately creates the complaint or returns an existing open complaint for the same product type.",
       "url": "https://vguard-service-5b4caf94-e.telnyxcompute.com/actions/create_complaint",
       "method": "POST",
       "body_parameters": {
         "type": "object",
         "properties": {
+          "product_type": {
+            "type": "string",
+            "enum": [
+              "fan",
+              "water heater",
+              "stabiliser",
+              "inverter",
+              "inverter battery",
+              "mixer grinder",
+              "air cooler",
+              "solar water heater",
+              "pump",
+              "wire"
+            ],
+            "description": "the catalog product type"
+          },
           "product": {
-            "type": "string"
+            "type": "string",
+            "description": "the product in the caller's words"
           },
           "problem": {
-            "type": "string"
+            "type": "string",
+            "description": "the problem in the caller's own words"
+          },
+          "purchase_channel": {
+            "type": "string",
+            "enum": [
+              "online",
+              "store",
+              "canteen"
+            ],
+            "description": "where the caller bought the product: online, store or canteen"
+          },
+          "whatsapp": {
+            "type": "boolean",
+            "description": "true if the caller said this number has WhatsApp"
           },
           "area": {
-            "type": "string"
+            "type": "string",
+            "description": "the visit address or landmark the caller gave, or the address on file if they chose it"
           },
           "pincode": {
-            "type": "string"
+            "type": "string",
+            "pattern": "^\\d{6}$",
+            "description": "six digits the caller said, or the pincode on file if they chose that address; never guess"
           },
           "pincode_unknown": {
             "type": "boolean",
             "description": "true when the caller said they do not know the pincode of the visit address"
-          },
-          "charges_accepted": {
-            "type": "boolean"
-          },
-          "caller_confirmed": {
-            "type": "boolean"
-          },
-          "summary": {
-            "type": "string",
-            "description": "the one-sentence read-back the caller said yes to"
           }
         },
         "required": [
+          "product_type",
           "product",
           "problem",
-          "charges_accepted",
-          "caller_confirmed",
-          "summary"
-        ]
+          "purchase_channel",
+          "whatsapp",
+          "area"
+        ],
+        "additionalProperties": false
       },
       "preset_body_fields": {
         "conv": "{{telnyx_conversation_id}}",
@@ -59,53 +85,79 @@
       ]
     }
   },
-  "book_installation": {
+  "register_installation": {
     "type": "webhook",
-    "display_name": "book_installation",
+    "display_name": "register_installation",
     "timeout_ms": 8000,
     "webhook": {
-      "name": "book_installation",
-      "description": "Book the installation slot after the caller has confirmed your read-back of the product, slot and area.",
-      "url": "https://vguard-service-5b4caf94-e.telnyxcompute.com/actions/book_installation",
+      "name": "register_installation",
+      "description": "Use with the product and purchase place. For store or canteen purchases, also collect the installation address, purchase date, WhatsApp answer and either the six-digit pincode or pincode_unknown true. Online orders return visit guidance without creating a ticket; other purchases are registered immediately.",
+      "url": "https://vguard-service-5b4caf94-e.telnyxcompute.com/actions/register_installation",
       "method": "POST",
       "body_parameters": {
         "type": "object",
         "properties": {
-          "slot_id": {
-            "type": "string"
+          "product_type": {
+            "type": "string",
+            "enum": [
+              "fan",
+              "water heater",
+              "stabiliser",
+              "inverter",
+              "inverter battery",
+              "mixer grinder",
+              "air cooler",
+              "solar water heater",
+              "pump",
+              "wire"
+            ],
+            "description": "the catalog product type"
           },
           "product": {
-            "type": "string"
+            "type": "string",
+            "description": "the product in the caller's words"
           },
           "model": {
-            "type": "string"
+            "type": "string",
+            "description": "model name only if the caller said it"
+          },
+          "purchase_channel": {
+            "type": "string",
+            "enum": [
+              "online",
+              "store",
+              "canteen"
+            ],
+            "description": "where the caller bought the product: online, store or canteen"
+          },
+          "purchase_date": {
+            "type": "string",
+            "description": "required for store or canteen purchases: when the caller said they bought it, as YYYY-MM-DD or YYYY-MM, or their words if only rough"
+          },
+          "whatsapp": {
+            "type": "boolean",
+            "description": "required for store or canteen purchases: true if the caller said this number has WhatsApp"
           },
           "area": {
             "type": "string",
-            "description": "the visit address or landmark the caller confirmed"
+            "description": "required for store or canteen purchases: the visit address or landmark the caller gave, or the address on file if they chose it"
           },
           "pincode": {
             "type": "string",
-            "description": "the six-digit pincode of the visit address; the caller's pincode on file if they chose that address"
+            "pattern": "^\\d{6}$",
+            "description": "required for store or canteen purchases unless pincode_unknown is true: six digits the caller said, or the pincode on file if they chose that address; never guess"
           },
           "pincode_unknown": {
             "type": "boolean",
-            "description": "true when the caller said they do not know the pincode of the visit address"
-          },
-          "caller_confirmed": {
-            "type": "boolean"
-          },
-          "summary": {
-            "type": "string"
+            "description": "for store or canteen purchases, true when the caller said they do not know the pincode of the visit address"
           }
         },
         "required": [
-          "slot_id",
+          "product_type",
           "product",
-          "area",
-          "caller_confirmed",
-          "summary"
-        ]
+          "purchase_channel"
+        ],
+        "additionalProperties": false
       },
       "preset_body_fields": {
         "conv": "{{telnyx_conversation_id}}",
@@ -114,31 +166,45 @@
       },
       "store_fields_as_variables": [
         {
-          "name": "booking_result",
-          "value_path": "booking_result"
+          "name": "installation_result",
+          "value_path": "installation_result"
         }
       ]
     }
   },
-  "request_human": {
+  "log_call": {
     "type": "webhook",
-    "display_name": "request_human",
+    "display_name": "log_call",
     "timeout_ms": 8000,
     "webhook": {
-      "name": "request_human",
-      "description": "Use to log the call with a one-line reason when the caller wants a person or a transfer, asks for another language, cannot be understood, or has a problem this line cannot solve on the call.",
-      "url": "https://vguard-service-5b4caf94-e.telnyxcompute.com/actions/request_human",
+      "name": "log_call",
+      "description": "Use to log the call with a reason type and one-line reason when the caller wants a person or a transfer, asks for another language, cannot be understood, or has a problem this line cannot solve on the call.",
+      "url": "https://vguard-service-5b4caf94-e.telnyxcompute.com/actions/log_call",
       "method": "POST",
       "body_parameters": {
         "type": "object",
         "properties": {
+          "reason_type": {
+            "type": "string",
+            "enum": [
+              "agent_request",
+              "other_language",
+              "not_understood",
+              "overdue_ticket",
+              "other"
+            ],
+            "description": "the category of the reason for logging the call"
+          },
           "reason": {
-            "type": "string"
+            "type": "string",
+            "description": "one line on why the call is being logged"
           }
         },
         "required": [
+          "reason_type",
           "reason"
-        ]
+        ],
+        "additionalProperties": false
       },
       "preset_body_fields": {
         "conv": "{{telnyx_conversation_id}}",
@@ -147,8 +213,8 @@
       },
       "store_fields_as_variables": [
         {
-          "name": "human_route",
-          "value_path": "human_route"
+          "name": "call_logged",
+          "value_path": "call_logged"
         }
       ]
     }

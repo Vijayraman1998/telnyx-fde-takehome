@@ -3,8 +3,8 @@
   "mcp_server_id": "d3f74597-3b9e-4e7c-b1c7-327736597315",
   "tool_ids": {
     "create_complaint": "tool-043d34f7-79f4-4450-b624-e2287f993450",
-    "book_installation": "tool-d9a5bac6-cc23-4342-a2a8-e6e7eff8c267",
-    "request_human": "tool-7ec1be64-b52c-440d-b022-bbea4307381b"
+    "register_installation": "tool-b7eea11b-46c9-4052-b8b4-02e4fe39c619",
+    "log_call": "tool-8aa97fbf-7b9f-410a-b85b-64e9dd750d8c"
   },
-  "pushed_at": "2026-11-30T18:02:18.983Z"
+  "pushed_at": "2026-11-30T19:34:38.116Z"
 }
