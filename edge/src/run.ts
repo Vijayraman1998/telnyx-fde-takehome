@@ -46,6 +46,7 @@ function bookingGuard(args: JsonObject, progress: Progress, caller: string | nul
   if (args.caller_confirmed !== true || typeof args.summary !== "string" || args.summary.trim().length === 0) {
     return { booking_result: "blocked", reason: "caller_confirmation_required" };
   }
+  if (args.pincode_unknown === true) return null;
   if (typeof args.pincode !== "string" || !/^\d{6}$/.test(args.pincode)) return null;
   const onFilePincode = customerFor(caller)?.pincode ?? "";
   const needsCheck = !onFilePincode || args.pincode !== onFilePincode;

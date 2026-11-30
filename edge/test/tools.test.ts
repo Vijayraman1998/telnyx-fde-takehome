@@ -943,6 +943,8 @@ test("book_installation guards offered slots and confirmation, then repeats the 
   assert.ok(booked.ticket_spoken);
   assert.ok(booked.visit_spoken);
   assert.match(booked.next, /Confirm the installation booking/);
+  assert.equal(booked.address_to_confirm, "false");
+  assert.doesNotMatch(booked.next, /call them before the visit/);
 
   const repeated = await callAction(env, "book_installation", confirmedArgs, caller);
   assert.equal(repeated.booking_result, "booked");
@@ -1054,7 +1056,7 @@ test("book_installation blocks a new pincode that was not checked in this conver
   assert.equal((await actor.tickets(caller)).filter((ticket) => ticket.type === "installation").length, 0);
 });
 
-test("book_installation without a pincode is a validation error", async () => {
+test("book_installation without a pincode or pincode_unknown is a validation error", async () => {
   const { env, actor } = fakeEnvironment();
   const caller = "+919800000001";
   const slots = await callTool(env, "get_slots", { product: "Insight-G ceiling fan", visit_place_confirmed: true }, caller);
@@ -1070,6 +1072,74 @@ test("book_installation without a pincode is a validation error", async () => {
   assert.equal(invalid.booking_result, "error");
   assert.match(invalid.next, /retry book_installation/);
   assert.equal((await actor.tickets(caller)).filter((ticket) => ticket.type === "installation").length, 0);
+});
+
+test("book_installation accepts an unknown pincode with an area and skips the pincode check", async () => {
+  const { env, actor } = fakeEnvironment();
+  const caller = "+919800000002";
+  const slots = await callTool(env, "get_slots", { product: "water heater", visit_place_confirmed: true }, caller);
+  const args = {
+    slot_id: slots.slots[0].slot_id as string,
+    product: "water heater",
+    area: "behind the 100 Feet Road metro station, Indiranagar",
+    pincode_unknown: true,
+    caller_confirmed: true,
+    summary: "Install the water heater in the selected slot behind the 100 Feet Road metro station in Indiranagar.",
+  };
+
+  const missingArea = await callAction(env, "book_installation", { ...args, area: undefined }, caller);
+  assert.equal(missingArea.booking_result, "error");
+
+  const booked = await callAction(env, "book_installation", args, caller);
+  assert.equal(booked.booking_result, "booked");
+  assert.equal(booked.address_to_confirm, "true");
+  assert.match(booked.next, /SMS/);
+  assert.match(booked.next, /call them before the visit/);
+
+  const ticket = (await actor.tickets(caller)).find((candidate) => candidate.id === booked.ticket_id);
+  assert.equal(ticket?.address_to_confirm, true);
+  assert.equal(ticket?.pincode, "");
+  assert.equal(ticket?.area, args.area);
+  assert.equal(ticket?.status, "Installation booked, location to be confirmed by phone");
+
+  const status = await callTool(env, "get_ticket_status", { ticket_number: booked.ticket_id }, caller);
+  assert.equal(status.tickets[0].address_to_confirm, "true");
+  assert.equal(status.tickets[0].status_spoken, "Installation booked, location to be confirmed by phone");
+});
+
+test("create_complaint accepts an unknown pincode only with an area", async () => {
+  const { env, actor } = fakeEnvironment();
+  const caller = "+919800000001";
+  await callTool(env, "lookup_product", { product: "fan", problem: "It is sparking" }, caller);
+  const args = {
+    product: "fan",
+    problem: "It is sparking",
+    area: "behind the 100 Feet Road metro station, Indiranagar",
+    pincode_unknown: true,
+    charges_accepted: true,
+    caller_confirmed: true,
+    summary: "The fan is sparking; send a technician behind the 100 Feet Road metro station in Indiranagar.",
+  };
+
+  const missingArea = await callAction(env, "create_complaint", { ...args, area: undefined }, caller);
+  assert.equal(missingArea.complaint_result, "error");
+
+  const created = await callAction(env, "create_complaint", args, caller);
+  assert.equal(created.complaint_result, "created");
+  assert.equal(created.priority, "true");
+  assert.equal(created.address_to_confirm, "true");
+  assert.match(created.next, /SMS/);
+  assert.match(created.next, /call them before the visit/);
+
+  const ticket = (await actor.tickets(caller)).find((candidate) => candidate.id === created.ticket_id);
+  assert.equal(ticket?.address_to_confirm, true);
+  assert.equal(ticket?.pincode, "");
+  assert.equal(ticket?.area, args.area);
+  assert.equal(ticket?.status, "Priority complaint registered, location to be confirmed by phone");
+
+  const status = await callTool(env, "get_ticket_status", { ticket_number: created.ticket_id }, caller);
+  assert.equal(status.tickets[0].address_to_confirm, "true");
+  assert.equal(status.tickets[0].status_spoken, "Priority complaint registered, location to be confirmed by phone");
 });
 
 test("request_human has no guard, uses the none conversation with a warning, and is captured", async () => {

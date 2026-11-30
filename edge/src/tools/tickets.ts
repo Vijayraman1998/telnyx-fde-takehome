@@ -26,6 +26,7 @@ function spokenTicket(ticket: Ticket): JsonObject {
     status_spoken: ticket.status,
     visit_spoken: visitSpoken(ticket.visit_window.start, ticket.visit_window.end),
     area_spoken: ticket.area ?? "",
+    address_to_confirm: ticket.address_to_confirm === true ? "true" : "false",
   };
 }
 

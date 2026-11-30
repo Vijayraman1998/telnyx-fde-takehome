@@ -38,6 +38,7 @@ export interface CreateComplaintInput {
   problem: string;
   area: string;
   pincode: string;
+  pincode_unknown?: boolean;
   charges_accepted: boolean;
   problem_has_safety_issue: boolean;
 }
@@ -55,6 +56,7 @@ export interface BookInstallationInput {
   product: ProductRef;
   area: string;
   pincode: string;
+  pincode_unknown?: boolean;
 }
 
 export interface BookInstallationResult {
@@ -320,16 +322,18 @@ export class ServiceDesk extends StatefulActor {
         return { result: "duplicate" as const, ticket: { ...duplicate }, priority };
       }
 
+      const status = priority ? "Priority complaint registered" : "Complaint registered";
       const ticket: Ticket = {
         id: this._newTicketId(allTickets),
         type: "complaint",
         product: { ...input.product },
-        status: priority ? "Priority complaint registered" : "Complaint registered",
+        status: input.pincode_unknown ? `${status}, location to be confirmed by phone` : status,
         visit_window: complaintWindow(new Date(), priority),
         overdue: false,
         phone: input.phone,
         area: input.area,
-        pincode: input.pincode,
+        pincode: input.pincode_unknown ? "" : input.pincode,
+        ...(input.pincode_unknown ? { address_to_confirm: true } : {}),
       };
       state.tickets.push(ticket);
       rememberConversationTicket(state, ticket.id, input.conv_id);
@@ -390,12 +394,15 @@ export class ServiceDesk extends StatefulActor {
         id: this._newTicketId([...TICKETS, ...state.tickets]),
         type: "installation",
         product: { ...input.product },
-        status: "Installation booked",
+        status: input.pincode_unknown
+          ? "Installation booked, location to be confirmed by phone"
+          : "Installation booked",
         visit_window: { start: selected.start, end: selected.end },
         overdue: false,
         phone: input.phone,
         area: input.area,
-        pincode: input.pincode,
+        pincode: input.pincode_unknown ? "" : input.pincode,
+        ...(input.pincode_unknown ? { address_to_confirm: true } : {}),
       };
       state.tickets.push(ticket);
       rememberConversationTicket(state, ticket.id, input.conv_id);

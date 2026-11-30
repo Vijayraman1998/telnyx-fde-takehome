@@ -19,10 +19,14 @@ export const complaintSchema = z.object({
   problem: z.string().min(1),
   area: z.string().min(1).optional(),
   pincode: z.string().regex(/^\d{6}$/).optional(),
+  pincode_unknown: z.boolean().optional(),
   charges_accepted: z.boolean(),
   caller_confirmed: z.boolean(),
   summary: z.string(),
-}).strict();
+}).strict().refine((args) => args.pincode_unknown !== true || args.area !== undefined, {
+  message: "area is required when pincode_unknown is true",
+  path: ["area"],
+});
 type Args = z.infer<typeof complaintSchema>;
 
 function errorResult(args: unknown, next: string): JsonObject {
@@ -33,6 +37,7 @@ function errorResult(args: unknown, next: string): JsonObject {
     ticket_spoken: "",
     visit_spoken: "",
     priority: "false",
+    address_to_confirm: "false",
     next,
   };
 }
@@ -57,11 +62,13 @@ export async function createComplaint(args: Args, context: ToolContext): Promise
     product,
     problem: args.problem,
     area: args.area ?? customer?.address_short ?? "",
-    pincode: args.pincode ?? customer?.pincode ?? "",
+    pincode: args.pincode_unknown === true ? "" : args.pincode ?? customer?.pincode ?? "",
+    pincode_unknown: args.pincode_unknown,
     charges_accepted: args.charges_accepted,
     problem_has_safety_issue: hasSafetyIssue(args.problem),
   }));
   if (!outcome.ticket) throw new Error("The actor did not return a complaint ticket");
+  const addressToConfirm = outcome.ticket.address_to_confirm === true;
 
   return {
     complaint_result: outcome.result,
@@ -69,8 +76,12 @@ export async function createComplaint(args: Args, context: ToolContext): Promise
     ticket_spoken: ticketSpoken(outcome.ticket.id),
     visit_spoken: visitSpoken(outcome.ticket.visit_window.start, outcome.ticket.visit_window.end),
     priority: outcome.priority ? "true" : "false",
+    address_to_confirm: addressToConfirm ? "true" : "false",
     next: outcome.result === "duplicate"
       ? "Tell the caller an open complaint already exists for this product, give its ticket number and visit window, then ask if they need anything else."
-      : "Confirm that the complaint is registered, give the ticket number and visit window using the supplied spoken forms, and tell the caller that an SMS with the ticket number will be sent to the number they are calling from at the end of the call, where they can change the visit timing if needed. Then ask if they need anything else.",
+      : "Confirm that the complaint is registered, give the ticket number and visit window using the supplied spoken forms, and tell the caller that an SMS with the ticket number will be sent to the number they are calling from at the end of the call, where they can change the visit timing if needed. Then ask if they need anything else." +
+        (addressToConfirm
+          ? " Also tell the caller that someone from the service team will call them before the visit to confirm the exact location."
+          : ""),
   };
 }

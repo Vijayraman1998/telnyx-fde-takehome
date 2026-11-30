@@ -182,6 +182,7 @@ export interface Ticket {
   phone: string;
   area?: string;
   pincode?: string;
+  address_to_confirm?: boolean;
 }
 
 export const TICKETS: Ticket[] = [
