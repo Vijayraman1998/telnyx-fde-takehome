@@ -286,6 +286,7 @@ export function renderRunMarkdown(run: RunLog): string {
     `- Final active node: ${run.final_active_node ?? "not reported"}`,
     `- Stop reason: ${run.stop_reason ?? "none"}`,
     `- Error: ${run.error ?? "none"}`,
+    `- Capture warning: ${run.capture_warning ?? "none"}`,
     "",
     "## Observed turns",
     "",

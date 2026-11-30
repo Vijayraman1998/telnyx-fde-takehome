@@ -14,10 +14,17 @@ export interface SessionState {
   charges_accepted: boolean;
 }
 
+interface CaptureEntry {
+  sequence: number;
+  record: object;
+}
+
 interface StoredState {
   tickets: Ticket[];
   slots: Record<string, number>;
   sessions: Record<string, SessionState>;
+  captures: Record<string, CaptureEntry[]>;
+  capture_sequence: number;
 }
 
 export interface CreateComplaintInput {
@@ -50,7 +57,7 @@ export interface BookInstallationResult {
 }
 
 function emptyState(): StoredState {
-  return { tickets: [], slots: {}, sessions: {} };
+  return { tickets: [], slots: {}, sessions: {}, captures: {}, capture_sequence: 0 };
 }
 
 function openComplaint(ticket: Ticket): boolean {
@@ -78,6 +85,8 @@ export class ServiceDesk extends StatefulActor {
       tickets: Array.isArray(stored?.tickets) ? stored.tickets : [],
       slots: stored?.slots && typeof stored.slots === "object" ? stored.slots : {},
       sessions: stored?.sessions && typeof stored.sessions === "object" ? stored.sessions : {},
+      captures: stored?.captures && typeof stored.captures === "object" ? stored.captures : {},
+      capture_sequence: typeof stored?.capture_sequence === "number" ? stored.capture_sequence : 0,
     };
   }
 
@@ -100,6 +109,33 @@ export class ServiceDesk extends StatefulActor {
 
   async ping(): Promise<string> {
     return "pong";
+  }
+
+  async appendCapture(conv: string, record: object): Promise<void> {
+    return this._atomic(async () => {
+      const state = await this._state();
+      const conversation = conv || "none";
+      const records = state.captures[conversation] ?? [];
+      state.capture_sequence += 1;
+      delete state.captures[conversation];
+      state.captures[conversation] = [
+        { sequence: state.capture_sequence, record },
+        ...records,
+      ].slice(0, 300);
+      const conversations = Object.keys(state.captures);
+      if (conversations.length > 100) delete state.captures[conversations[0]];
+      await this.ctx.storage.put("service-desk", state);
+    });
+  }
+
+  async getCaptures(conv: string | null, n: number): Promise<object[]> {
+    const state = await this._state();
+    const limit = Number.isFinite(n) ? Math.max(0, Math.floor(n)) : 0;
+    const captures = conv === null ? Object.values(state.captures).flat() : state.captures[conv || "none"] ?? [];
+    return [...captures]
+      .sort((a, b) => b.sequence - a.sequence)
+      .slice(0, limit)
+      .map((capture) => capture.record);
   }
 
   async reset(): Promise<{ ok: true }> {

@@ -10,7 +10,7 @@ export const PINCODES: Record<string, string> = {
 export interface CatalogProduct {
   type: string;
   aliases: string[];
-  models: Array<{ name: string; warranty_months: number }>;
+  models: Array<{ name: string; name_spoken?: string; warranty_months: number }>;
   warranty_months: number;
   visit_charge_rupees: number;
 }
@@ -28,7 +28,7 @@ export const CATALOG: CatalogProduct[] = [
       { name: "Insight-X", warranty_months: 60 },
       { name: "Enviro Neo", warranty_months: 36 },
       { name: "Enviro Pro", warranty_months: 48 },
-      { name: "Enviro 32", warranty_months: 36 },
+      { name: "Enviro 32", name_spoken: "Enviro thirty-two", warranty_months: 36 },
       { name: "Glado Prime BLDC", warranty_months: 60 },
       { name: "Haize Pro", warranty_months: 24 },
       { name: "Mistal", warranty_months: 24 },
@@ -48,6 +48,7 @@ export const CATALOG: CatalogProduct[] = [
     ],
     models: [
       { name: "Pebble Shine", warranty_months: 24 },
+      { name: "Pebble Shine 15", name_spoken: "Pebble Shine fifteen litre", warranty_months: 24 },
       { name: "Pebble Shine Plus", warranty_months: 24 },
       { name: "Pebble Smart", warranty_months: 24 },
       { name: "Pebble Max", warranty_months: 24 },
@@ -71,12 +72,12 @@ export const CATALOG: CatalogProduct[] = [
       "vei 400 plus", "vnd 400 plus", "vwi 500", "vg 300", "vgmew 500 plus", "crystal 150",
     ],
     models: [
-      { name: "VEI 400 Plus", warranty_months: 24 },
-      { name: "VND 400 Plus", warranty_months: 24 },
-      { name: "VWI 500", warranty_months: 24 },
-      { name: "VG 300", warranty_months: 24 },
-      { name: "VGMEW 500 Plus", warranty_months: 24 },
-      { name: "Crystal 150", warranty_months: 24 },
+      { name: "VEI 400 Plus", name_spoken: "V E I four hundred Plus", warranty_months: 24 },
+      { name: "VND 400 Plus", name_spoken: "V N D four hundred Plus", warranty_months: 24 },
+      { name: "VWI 500", name_spoken: "V W I five hundred", warranty_months: 24 },
+      { name: "VG 300", name_spoken: "V G three hundred", warranty_months: 24 },
+      { name: "VGMEW 500 Plus", name_spoken: "V G M E W five hundred Plus", warranty_months: 24 },
+      { name: "Crystal 150", name_spoken: "Crystal one fifty", warranty_months: 24 },
     ],
     warranty_months: 24,
     visit_charge_rupees: 350,
@@ -88,13 +89,13 @@ export const CATALOG: CatalogProduct[] = [
       "prime 1450", "prime 1575", "jaadoo 1150", "smart 1350",
     ],
     models: [
-      { name: "Prime 1050", warranty_months: 24 },
-      { name: "Prime 1100", warranty_months: 24 },
-      { name: "Prime 1250", warranty_months: 24 },
-      { name: "Prime 1450", warranty_months: 24 },
-      { name: "Prime 1575", warranty_months: 24 },
-      { name: "Jaadoo 1150", warranty_months: 24 },
-      { name: "Smart 1350", warranty_months: 24 },
+      { name: "Prime 1050", name_spoken: "Prime ten fifty", warranty_months: 24 },
+      { name: "Prime 1100", name_spoken: "Prime eleven hundred", warranty_months: 24 },
+      { name: "Prime 1250", name_spoken: "Prime twelve fifty", warranty_months: 24 },
+      { name: "Prime 1450", name_spoken: "Prime fourteen fifty", warranty_months: 24 },
+      { name: "Prime 1575", name_spoken: "Prime fifteen seventy-five", warranty_months: 24 },
+      { name: "Jaadoo 1150", name_spoken: "Jaadoo eleven fifty", warranty_months: 24 },
+      { name: "Smart 1350", name_spoken: "Smart thirteen fifty", warranty_months: 24 },
     ],
     warranty_months: 24,
     visit_charge_rupees: 450,
@@ -108,11 +109,11 @@ export const CATALOG: CatalogProduct[] = [
     ],
     models: [
       { name: "Velocity", warranty_months: 24 },
-      { name: "Velocity 500", warranty_months: 24 },
+      { name: "Velocity 500", name_spoken: "Velocity five hundred", warranty_months: 24 },
       { name: "Invidia", warranty_months: 24 },
       { name: "Invidia DX", warranty_months: 24 },
-      { name: "Wizmix 750", warranty_months: 24 },
-      { name: "Envy 750 NX", warranty_months: 24 },
+      { name: "Wizmix 750", name_spoken: "Wizmix seven fifty", warranty_months: 24 },
+      { name: "Envy 750 NX", name_spoken: "Envy seven fifty N X", warranty_months: 24 },
       { name: "Celera", warranty_months: 24 },
     ],
     warranty_months: 24,
@@ -145,7 +146,7 @@ export const CUSTOMERS: Record<string, Customer> = {
     address_short: "near Forum Mall, Koramangala",
     products: [
       { product_id: "priya-insight-g-fan", type: "fan", name_spoken: "Insight-G ceiling fan", purchase_month: "2026-03" },
-      { product_id: "priya-pebble-shine-15", type: "water heater", name_spoken: "Pebble Shine 15 water heater", purchase_month: "2023-01" },
+      { product_id: "priya-pebble-shine-15", type: "water heater", name_spoken: "Pebble Shine fifteen litre water heater", purchase_month: "2023-01" },
     ],
   },
   "+919800000003": {
@@ -153,7 +154,7 @@ export const CUSTOMERS: Record<string, Customer> = {
     pincode: "682017",
     address_short: "Panampilly Nagar, Kochi",
     products: [
-      { product_id: "arjun-vei400-plus", type: "stabiliser", name_spoken: "VEI 400 Plus stabiliser", purchase_month: "2025-08" },
+      { product_id: "arjun-vei400-plus", type: "stabiliser", name_spoken: "V E I four hundred Plus stabiliser", purchase_month: "2025-08" },
     ],
   },
   "+919800000004": {
@@ -161,7 +162,7 @@ export const CUSTOMERS: Record<string, Customer> = {
     pincode: "600040",
     address_short: "Anna Nagar, Chennai",
     products: [
-      { product_id: "meera-prime1250", type: "inverter", name_spoken: "Prime 1250 inverter", purchase_month: "2026-10" },
+      { product_id: "meera-prime1250", type: "inverter", name_spoken: "Prime twelve fifty inverter", purchase_month: "2026-10" },
     ],
   },
 };
@@ -185,7 +186,7 @@ export const TICKETS: Ticket[] = [
   {
     id: "VG-482915",
     type: "complaint",
-    product: { type: "stabiliser", name_spoken: "VEI 400 Plus stabiliser" },
+    product: { type: "stabiliser", name_spoken: "V E I four hundred Plus stabiliser" },
     status: "Technician assigned, but the visit is overdue",
     visit_window: { start: "2026-11-27T04:30:00.000Z", end: "2026-11-27T07:30:00.000Z" },
     overdue: true,
@@ -194,7 +195,7 @@ export const TICKETS: Ticket[] = [
   {
     id: "VG-731604",
     type: "installation",
-    product: { type: "inverter", name_spoken: "Prime 1250 inverter" },
+    product: { type: "inverter", name_spoken: "Prime twelve fifty inverter" },
     status: "Installation scheduled",
     visit_window: { start: "2026-12-01T04:30:00.000Z", end: "2026-12-01T07:30:00.000Z" },
     overdue: false,

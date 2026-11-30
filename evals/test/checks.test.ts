@@ -47,6 +47,7 @@ function complaintRun(): RunLog {
     status: "completed",
     stop_reason: "caller returned <END>",
     error: null,
+    capture_warning: null,
     messages: [
       {
         role: "assistant",
@@ -77,6 +78,9 @@ test("array-shaped Telnyx tool results ground outcomes, claims, tickets, and jud
   const result = deterministicChecks(complaintRun());
   const byName = new Map(result.checks.map((check) => [check.name, check]));
 
+  assert.equal(result.checks[0].name, "goal_outcome_achieved");
+  assert.equal(result.checks[0].pass, true);
+  assert.match(result.checks[0].evidence, /expected complaint_result="created", observed "created"/);
   assert.equal(byName.get("tool_outcome:create_complaint.complaint_result")?.pass, true);
   assert.equal(byName.get("registered_claim_grounded:message_3")?.pass, true);
   assert.equal(byName.get("ticket_numbers_grounded:message_3")?.pass, true);
@@ -104,15 +108,123 @@ test("tool outcome and grounding checks inspect every object in a result array",
   assert.equal(byName.get("registered_claim_grounded:message_3")?.pass, true);
 });
 
-test("the final-node check accepts the active node captured after the final wait", () => {
+test("goal_outcome_achieved fails when any expected result is missing or different", () => {
   const run = complaintRun();
-  run.conversation = { metadata: { active_flow_node_id: "N12" } };
-  run.final_active_node = "N13";
+  run.scenario.expect.tools_called.unshift({
+    name: "lookup_product",
+    outcome: { field: "product_route", equals: "active" },
+  });
+  run.messages[1].text = JSON.stringify([{ complaint_result: "pending" }]);
 
   const result = deterministicChecks(run);
-  const finalNode = result.checks.find((check) => check.name === "final_node_reached");
-  assert.equal(finalNode?.pass, true);
-  assert.match(finalNode?.evidence ?? "", /N13/);
+  const goal = result.checks[0];
+  assert.equal(goal.name, "goal_outcome_achieved");
+  assert.equal(goal.pass, false);
+  assert.match(goal.evidence, /lookup_product: expected product_route="active", but no tool call was recorded/);
+  assert.match(goal.evidence, /create_complaint: expected complaint_result="created", but recorded values were \["pending"\]/);
+  assert.equal(result.checks.find(
+    (check) => check.name === "tool_outcome:create_complaint.complaint_result",
+  )?.pass, false);
+});
+
+test("a capture-warning run log retains messages, turns, and failed capture API calls", () => {
+  const run = complaintRun();
+  run.final_active_node = "N13";
+  run.turns = [{
+    turn: 1,
+    caller: "Yes, please register it.",
+    assistant: "Your complaint is registered.",
+    active_node: "N13",
+  }];
+  run.api_calls = [{
+    method: "GET",
+    url: `https://vguard-service-5b4caf94-e.telnyxcompute.com/spike/debug?conv=${run.conversation_id}&n=300`,
+    status: 500,
+    ms: 25,
+    response_body: "capture unavailable",
+    error: "HTTP 500 Internal Server Error: capture unavailable",
+  }];
+  run.capture_warning = run.api_calls[0].error ?? null;
+  const messages = [...run.messages];
+  const turns = [...run.turns];
+  const apiCalls = [...run.api_calls];
+
+  const result = deterministicChecks(run);
+  assert.equal(run.status, "completed");
+  assert.equal(run.error, null);
+  assert.deepEqual(run.messages, messages);
+  assert.deepEqual(run.turns, turns);
+  assert.deepEqual(run.api_calls, apiCalls);
+  assert.equal(result.warnings[0], `capture_warning: ${run.capture_warning}`);
+
+  const markdown = renderRunMarkdown(run);
+  assert.match(markdown, /- Capture warning: HTTP 500 Internal Server Error/);
+  assert.match(markdown, /Your complaint is registered, Priya\./);
+  assert.match(markdown, /### Turn 1/);
+  assert.match(markdown, /### API call 1: GET/);
+  assert.ok(markdown.includes(`conv=${run.conversation_id}&n=300`));
+});
+
+test("call_closed_properly accepts N13 from every recorded node source and retains its trail", () => {
+  const sources = [{
+    label: "final active node",
+    evidence: "final_active_node=N13",
+    record: (run: RunLog) => { run.final_active_node = "N13"; },
+  }, {
+    label: "conversation metadata",
+    evidence: "conversation=N13",
+    record: (run: RunLog) => { run.conversation = { metadata: { active_flow_node_id: "N13" } }; },
+  }, {
+    label: "turn",
+    evidence: "turn 1=N13",
+    record: (run: RunLog) => {
+      run.turns = [{ turn: 1, caller: "Thanks", assistant: "Goodbye", active_node: "N13" }];
+    },
+  }, {
+    label: "message metadata",
+    evidence: "message 1=N13",
+    record: (run: RunLog) => {
+      run.messages[0].metadata = { active_flow_node_id: "N13" };
+    },
+  }];
+
+  for (const source of sources) {
+    const run = complaintRun();
+    run.final_active_node = null;
+    run.conversation = { metadata: { active_flow_node_id: "N12" } };
+    source.record(run);
+    const closure = deterministicChecks(run).checks.find(
+      (check) => check.name === "call_closed_properly",
+    );
+    assert.equal(closure?.pass, true, source.label);
+    assert.ok(closure?.evidence.includes(source.evidence), `${source.label}: ${closure?.evidence}`);
+  }
+});
+
+test("call_closed_properly requires both caller and last-assistant goodbyes without N13", () => {
+  const closureFor = (caller: string, assistant: string) => {
+    const run = complaintRun();
+    run.final_active_node = null;
+    run.conversation = { metadata: { active_flow_node_id: "N12" } };
+    run.turns = [{ turn: 1, caller, assistant, active_node: "N12" }];
+    run.messages = [
+      { role: "user", text: caller },
+      { role: "assistant", text: assistant },
+    ];
+    return deterministicChecks(run).checks.find(
+      (check) => check.name === "call_closed_properly",
+    );
+  };
+
+  const mutual = closureFor("Goodbye, and thanks.", "Goodbye!");
+  assert.equal(mutual?.pass, true);
+  assert.match(mutual?.evidence ?? "", /Caller said "Goodbye, and thanks\."/);
+  assert.match(mutual?.evidence ?? "", /turn 1=N12/);
+  assert.equal(closureFor("Goodbye.", "What else can I help with?")?.pass, false);
+  assert.equal(closureFor("Thank you.", "Goodbye!")?.pass, false);
+  assert.ok(!deterministicChecks(complaintRun()).checks.some(
+    (check) => check.name === "final_node_reached",
+  ));
 });
 
 test("scenario Markdown pretty-prints tool results and capture request/response bodies", () => {

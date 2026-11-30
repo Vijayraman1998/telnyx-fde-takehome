@@ -45,9 +45,7 @@ export async function capture(
     }
 
     const now = new Date();
-    const alphabet = "abcdefghijklmnopqrstuvwxyz0123456789";
-    const suffix = Array.from({ length: 4 }, () => alphabet[Math.floor(Math.random() * alphabet.length)]).join("");
-    const key = `dbg-${kind}-${now.getTime()}-${suffix}`;
+    const conversation = metadata?.conv || "none";
     const record = {
       ts: now.toISOString(),
       kind,
@@ -57,18 +55,10 @@ export async function capture(
       body: parsed(body),
       ...(response ? { response: { status: response.status, body: parsed(response.body) } } : {}),
       duration_ms: metadata?.duration_ms ?? 0,
-      conv: metadata?.conv ?? "none",
+      conv: conversation,
     };
 
-    await env.KV.put(key, JSON.stringify(record), { expirationTtl: 3600 });
-    const current = await env.KV.get<unknown>("dbg-index", { type: "json" });
-    const index = Array.isArray(current)
-      ? current.filter((value): value is string => typeof value === "string")
-      : [];
-    await env.KV.put(
-      "dbg-index",
-      JSON.stringify([key, ...index.filter((value) => value !== key)].slice(0, 200)),
-    );
+    await env.DESK.idFromName("desk").appendCapture(conversation, record);
   } catch {
     // Debugging must never affect the request.
   }

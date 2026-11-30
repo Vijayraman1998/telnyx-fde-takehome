@@ -8,6 +8,7 @@ import {
   findCatalogProduct,
   findCustomerProduct,
   hasSafetyIssue,
+  productNameSpoken,
   retryState,
   desk,
   SYSTEM_ERROR_NEXT,
@@ -26,10 +27,13 @@ type Args = z.infer<typeof lookupProductSchema>;
 
 function errorResult(args: unknown, next: string): JsonObject {
   const input = asObject(args);
+  const product = typeof input.product === "string" ? input.product : "";
+  const model = typeof input.model === "string" ? input.model : undefined;
+  const catalog = findCatalogProduct(product);
   return {
     product_route: "error",
     safety_issue: "false",
-    product_spoken: typeof input.product === "string" ? input.product : "",
+    product_spoken: productNameSpoken(product, model, catalog),
     warranty_spoken: "",
     visit_charge_spoken: "",
     next,
@@ -47,7 +51,7 @@ export async function lookupProduct(args: Args, context: ToolContext): Promise<J
     ? CATALOG.find((item) => item.type === onFile.type)
     : findCatalogProduct(args.product);
   const type = onFile?.type ?? catalog?.type ?? args.product;
-  const productSpoken = onFile?.name_spoken ?? (args.model ? `${args.model} ${catalog?.type ?? args.product}` : catalog?.type ?? args.product);
+  const productSpoken = productNameSpoken(args.product, args.model, catalog, onFile);
   const purchaseMonth = args.purchase_month ?? onFile?.purchase_month;
   const model = catalog
     ? findCatalogModel(args.model ?? "", catalog)

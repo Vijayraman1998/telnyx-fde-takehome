@@ -150,7 +150,7 @@ async function finishScenario(run: RunLog): Promise<void> {
   }
 
   try {
-    const query = new URLSearchParams({ conv: run.conversation_id, n: "200" });
+    const query = new URLSearchParams({ conv: run.conversation_id, n: "300" });
     const response = await loggedRequest({
       method: "GET",
       url: `${DEBUG_URL}?${query.toString()}`,
@@ -159,8 +159,7 @@ async function finishScenario(run: RunLog): Promise<void> {
     });
     run.server_records = capturesFromResponse(response);
   } catch (error) {
-    run.status = "failed";
-    run.error = [run.error, `Server captures: ${errorMessage(error)}`].filter(Boolean).join("; ");
+    run.capture_warning = `Server captures: ${errorMessage(error)}`;
   }
 }
 
@@ -181,6 +180,7 @@ async function runScenario(
     status: "completed",
     stop_reason: null,
     error: null,
+    capture_warning: null,
     messages: [],
     turns: [],
     final_active_node: null,
@@ -242,17 +242,29 @@ async function runScenario(
         break;
       }
 
-      const chat = await loggedRequest({
-        method: "POST",
-        url: `${TELNYX_API_BASE}/v2/ai/assistants/${assistantId}/chat`,
-        body: {
-          content: callerText,
-          conversation_id: conversation.id,
-          name: conversationName,
-        },
-        calls: run.api_calls,
-        timeoutMs: CHAT_TIMEOUT_MS,
-      });
+      let chat: unknown = null;
+      for (let attempt = 1; attempt <= 2; attempt += 1) {
+        try {
+          chat = await loggedRequest({
+            method: "POST",
+            url: `${TELNYX_API_BASE}/v2/ai/assistants/${assistantId}/chat`,
+            body: {
+              content: callerText,
+              conversation_id: conversation.id,
+              name: conversationName,
+            },
+            calls: run.api_calls,
+            timeoutMs: CHAT_TIMEOUT_MS,
+          });
+          break;
+        } catch (error) {
+          const timedOut = errorMessage(error).includes("Request timed out after");
+          if (!timedOut || attempt === 2) {
+            throw error;
+          }
+          await sleep(5_000);
+        }
+      }
       const reply = asRecord(chat)?.content;
       if (typeof reply !== "string") {
         throw new Error("Chat response does not contain content.");

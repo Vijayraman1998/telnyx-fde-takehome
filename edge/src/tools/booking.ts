@@ -6,6 +6,7 @@ import {
   findCatalogProduct,
   findCustomerProduct,
   normalise,
+  productNameSpoken,
   retryState,
   SYSTEM_ERROR_NEXT,
   type JsonObject,
@@ -42,7 +43,7 @@ export async function bookInstallation(args: Args, context: ToolContext): Promis
   const catalog = onFile ? findCatalogProduct(onFile.type) : findCatalogProduct(args.product);
   const product = {
     type: onFile?.type ?? catalog?.type ?? normalise(args.product),
-    name_spoken: onFile?.name_spoken ?? (args.model ? `${args.model} ${catalog?.type ?? args.product}` : catalog?.type ?? args.product),
+    name_spoken: productNameSpoken(args.product, args.model, catalog, onFile),
   };
   const outcome = await retryState(() => desk(context.env).bookInstallation({
     slot_id: args.slot_id,

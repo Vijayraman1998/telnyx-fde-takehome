@@ -1,6 +1,35 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { CATALOG } from "../src/seed";
 import { pincodeSpoken, rupeesSpoken, ticketSpoken, visitSpoken } from "../src/spoken";
+
+test("every digit-bearing catalog model has its exact spoken name", () => {
+  const spokenNames = Object.fromEntries(CATALOG
+    .flatMap((product) => product.models)
+    .filter((model) => /\d/.test(model.name))
+    .map((model) => [model.name, model.name_spoken]));
+
+  assert.deepEqual(spokenNames, {
+    "Enviro 32": "Enviro thirty-two",
+    "Pebble Shine 15": "Pebble Shine fifteen litre",
+    "VEI 400 Plus": "V E I four hundred Plus",
+    "VND 400 Plus": "V N D four hundred Plus",
+    "VWI 500": "V W I five hundred",
+    "VG 300": "V G three hundred",
+    "VGMEW 500 Plus": "V G M E W five hundred Plus",
+    "Crystal 150": "Crystal one fifty",
+    "Prime 1050": "Prime ten fifty",
+    "Prime 1100": "Prime eleven hundred",
+    "Prime 1250": "Prime twelve fifty",
+    "Prime 1450": "Prime fourteen fifty",
+    "Prime 1575": "Prime fifteen seventy-five",
+    "Jaadoo 1150": "Jaadoo eleven fifty",
+    "Smart 1350": "Smart thirteen fifty",
+    "Velocity 500": "Velocity five hundred",
+    "Wizmix 750": "Wizmix seven fifty",
+    "Envy 750 NX": "Envy seven fifty N X",
+  });
+});
 
 test("ticket numbers are grouped for speech", () => {
   assert.equal(ticketSpoken("VG-482915"), "V G, four eight two, nine one five");

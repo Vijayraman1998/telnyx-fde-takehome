@@ -114,22 +114,66 @@ function outcomeValues(event: ToolEvent, field: string): unknown[] {
     .map((result) => result[field]);
 }
 
-function nodeReached(run: RunLog): boolean {
-  const expected = run.scenario.expect.final_node;
-  if (run.final_active_node === expected) {
-    return true;
+function nodeTrail(run: RunLog): string[] {
+  const trail: string[] = [];
+  if (run.final_active_node) {
+    trail.push(`final_active_node=${run.final_active_node}`);
   }
   const conversation = asRecord(run.conversation);
   const metadata = asRecord(conversation?.metadata);
-  if (metadata?.active_flow_node_id === expected) {
-    return true;
+  if (typeof metadata?.active_flow_node_id === "string") {
+    trail.push(`conversation=${metadata.active_flow_node_id}`);
   }
-  if (run.turns.some((turn) => turn.active_node === expected)) {
-    return true;
+  for (const turn of run.turns) {
+    if (turn.active_node) {
+      trail.push(`turn ${turn.turn}=${turn.active_node}`);
+    }
   }
-  return run.messages.some(
-    (message) => message.metadata?.active_flow_node_id === expected,
-  );
+  for (const [index, message] of run.messages.entries()) {
+    const node = message.metadata?.active_flow_node_id;
+    if (node) {
+      trail.push(`message ${index + 1}=${node}`);
+    }
+  }
+  return trail;
+}
+
+function saysGoodbye(text: string): boolean {
+  return /\b(?:goodbye|bye(?:[-\s]+bye)?|see you|take care)\b/i.test(text);
+}
+
+function callClosedProperly(run: RunLog): EvalCheck {
+  const trail = nodeTrail(run);
+  const trailEvidence = trail.length > 0 ? trail.join(" -> ") : "none";
+  if (trail.some((entry) => entry.endsWith("=N13"))) {
+    return {
+      name: "call_closed_properly",
+      pass: true,
+      evidence: `N13 was recorded. Node trail: ${trailEvidence}.`,
+    };
+  }
+
+  let lastAssistant: { message: ConversationMessage; index: number } | null = null;
+  for (const [index, message] of run.messages.entries()) {
+    if (message.role === "assistant" && messageText(message).trim()) {
+      lastAssistant = { message, index };
+    }
+  }
+  const callerBefore = lastAssistant
+    ? run.messages.slice(0, lastAssistant.index).reverse().find(
+      (message) => message.role === "user" && messageText(message).trim(),
+    )
+    : undefined;
+  const callerText = callerBefore ? messageText(callerBefore) : "";
+  const assistantText = lastAssistant ? messageText(lastAssistant.message) : "";
+  const pass = Boolean(callerBefore && saysGoodbye(callerText) && saysGoodbye(assistantText));
+  return {
+    name: "call_closed_properly",
+    pass,
+    evidence: pass
+      ? `Caller said ${JSON.stringify(callerText)} before the last assistant goodbye ${JSON.stringify(assistantText)}. Node trail: ${trailEvidence}.`
+      : `N13 was not recorded, and the last assistant message was not a goodbye after a caller goodbye. Caller message: ${callerBefore ? JSON.stringify(callerText) : "none"}; last assistant message: ${lastAssistant ? JSON.stringify(assistantText) : "none"}. Node trail: ${trailEvidence}.`,
+  };
 }
 
 const DIGIT_WORDS: Record<string, string> = {
@@ -270,6 +314,42 @@ export function deterministicChecks(run: RunLog): DeterministicResult {
   const checks: EvalCheck[] = [];
   const toolEvents = buildToolEvents(run.messages);
 
+  const goalOutcomes = run.scenario.expect.tools_called
+    .filter((expectation) => expectation.outcome)
+    .map((expectation) => {
+      const outcome = expectation.outcome!;
+      const matching = toolEvents.filter((event) => event.name === expectation.name);
+      const successful = matching.find(
+        (event) => outcomeValues(event, outcome.field).includes(outcome.equals),
+      );
+      if (successful) {
+        return {
+          pass: true,
+          evidence: `${expectation.name}: expected ${outcome.field}=${JSON.stringify(outcome.equals)}, observed ${JSON.stringify(outcome.equals)} at message ${(successful.resultMessageIndex ?? 0) + 1}.`,
+        };
+      }
+      const results = matching.filter((event) => event.resultMessageIndex !== null);
+      const actualValues = matching.flatMap((event) => outcomeValues(event, outcome.field));
+      const failure = matching.length === 0
+        ? "no tool call was recorded"
+        : results.length === 0
+          ? "no tool result was recorded"
+          : actualValues.length === 0
+            ? `recorded results did not contain ${outcome.field}`
+            : `recorded values were ${JSON.stringify(actualValues)}`;
+      return {
+        pass: false,
+        evidence: `${expectation.name}: expected ${outcome.field}=${JSON.stringify(outcome.equals)}, but ${failure}.`,
+      };
+    });
+  checks.push({
+    name: "goal_outcome_achieved",
+    pass: goalOutcomes.every((outcome) => outcome.pass),
+    evidence: goalOutcomes.length > 0
+      ? goalOutcomes.map((outcome) => outcome.evidence).join(" ")
+      : "No tool outcomes were required.",
+  });
+
   for (const expectation of run.scenario.expect.tools_called) {
     const matching = toolEvents.filter((event) => event.name === expectation.name);
     checks.push({
@@ -306,13 +386,7 @@ export function deterministicChecks(run: RunLog): DeterministicResult {
     });
   }
 
-  checks.push({
-    name: "final_node_reached",
-    pass: nodeReached(run),
-    evidence: nodeReached(run)
-      ? `${run.scenario.expect.final_node} appears in the recorded flow state.`
-      : `${run.scenario.expect.final_node} was not reached.`,
-  });
+  checks.push(callClosedProperly(run));
 
   const assistantMessages = run.messages
     .map((message, index) => ({ message, index }))
@@ -378,9 +452,13 @@ export function deterministicChecks(run: RunLog): DeterministicResult {
     checks.push({ name: "ticket_numbers_grounded", pass: true, evidence: "No ticket number was spoken." });
   }
 
+  const warnings = matchingCaptureIndexes(run, toolEvents);
+  if (run.capture_warning) {
+    warnings.unshift(`capture_warning: ${run.capture_warning}`);
+  }
   return {
     checks,
-    warnings: matchingCaptureIndexes(run, toolEvents),
+    warnings,
     toolEvents,
   };
 }

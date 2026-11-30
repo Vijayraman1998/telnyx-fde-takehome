@@ -42,24 +42,20 @@ async function route(req: Request, env: Env, url: URL, details: LogDetails, star
         return Response.json({ error: "Unauthorized" }, { status: 401 });
       }
 
-      const requested = Number(url.searchParams.get("n") ?? "10");
-      const n = Number.isFinite(requested) ? Math.min(30, Math.max(0, Math.floor(requested))) : 10;
-      const kind = url.searchParams.get("kind");
+      const requested = Number(url.searchParams.get("n") ?? "50");
+      const n = Number.isFinite(requested) ? Math.min(300, Math.max(0, Math.floor(requested))) : 50;
       const conv = url.searchParams.get("conv");
-      const current = await env.KV.get<unknown>("dbg-index", { type: "json" });
-      const index = Array.isArray(current)
-        ? current.filter((value): value is string => typeof value === "string")
-        : [];
-      const keys = kind === "dv" || kind === "mcp"
-        ? index.filter((key) => key.startsWith(`dbg-${kind}-`))
-        : index;
-      const values = await Promise.all(keys.map((key) => env.KV.get<unknown>(key, { type: "json" })));
-      const records = values
-        .filter((record) => record !== null)
-        .filter((record) => conv === null || asObject(record).conv === conv)
-        .slice(0, n);
-      details.outcome = "ok";
-      return Response.json({ records });
+      try {
+        const records = await env.DESK.idFromName("desk").getCaptures(conv, n);
+        details.outcome = "ok";
+        return Response.json({ records });
+      } catch (error) {
+        details.outcome = "error";
+        return Response.json({
+          records: [],
+          error: error instanceof Error ? error.message : String(error),
+        });
+      }
     }
 
     case "GET /spike/actor": {

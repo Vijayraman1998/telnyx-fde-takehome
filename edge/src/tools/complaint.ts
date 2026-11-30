@@ -7,6 +7,7 @@ import {
   findCustomerProduct,
   hasSafetyIssue,
   normalise,
+  productNameSpoken,
   retryState,
   SYSTEM_ERROR_NEXT,
   type JsonObject,
@@ -46,7 +47,7 @@ export async function createComplaint(args: Args, context: ToolContext): Promise
     : findCatalogProduct(args.product);
   const product = {
     type: onFile?.type ?? catalog?.type ?? normalise(args.product),
-    name_spoken: onFile?.name_spoken ?? catalog?.type ?? args.product,
+    name_spoken: productNameSpoken(args.product, undefined, catalog, onFile),
   };
   const outcome = await retryState(() => desk(context.env).createComplaint({
     phone: context.meta.caller ?? "",

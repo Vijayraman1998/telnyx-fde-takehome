@@ -28,7 +28,7 @@ both judges are LLMs on Telnyx Inference. Nothing is scripted line by line: the 
 ## Models (constants in `evals/config.ts`)
 - Simulated caller: `zai-org/GLM-5.3`, temperature 0.7.
 - Correctness judge: `moonshotai/Kimi-K3.1-Pro`, temperature 0.
-- Naturalness judge: `openai/gpt-5.4`, temperature 0 (deliberately different from the assistant's `openai/gpt-5.4-mini`).
+- Naturalness judge: `MiniMaxAI/MiniMax-M3-MXFP8`, temperature 0 (a different model family from the assistant and the caller; `openai/gpt-5.4` needs a customer-provided key on Telnyx).
 
 ## Scenarios: `evals/scenarios/*.json`
 Shape: `{ id, intent: "complaint"|"installation"|"status", caller_phone, persona, goal, facts_caller_knows,

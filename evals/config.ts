@@ -4,7 +4,7 @@ export const DEBUG_URL = "https://vguard-service-5b4caf94-e.telnyxcompute.com/sp
 export const CALLER_MODEL = "zai-org/GLM-5.3";
 export const CALLER_TEMPERATURE = 0.7;
 export const CORRECTNESS_MODEL = "moonshotai/Kimi-K3.1-Pro";
-export const NATURALNESS_MODEL = "openai/gpt-5.4";
+export const NATURALNESS_MODEL = "MiniMaxAI/MiniMax-M3-MXFP8";
 export const JUDGE_TEMPERATURE = 0;
 
 export const DEFAULT_MAX_TURNS = 18;

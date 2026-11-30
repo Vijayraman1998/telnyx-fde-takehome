@@ -87,6 +87,7 @@ export interface RunLog {
   status: "completed" | "failed";
   stop_reason: string | null;
   error: string | null;
+  capture_warning: string | null;
   messages: ConversationMessage[];
   turns: TurnLog[];
   final_active_node: string | null;

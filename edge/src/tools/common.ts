@@ -53,7 +53,7 @@ export function findCatalogProduct(product: string): CatalogProduct | undefined 
     const score = matchScore(input, [
       candidate.type,
       ...candidate.aliases,
-      ...candidate.models.map((model) => model.name),
+      ...candidate.models.flatMap((model) => [model.name, model.name_spoken ?? model.name]),
     ]);
     if (score > bestScore) {
       best = candidate;
@@ -71,13 +71,27 @@ export function findCatalogModel(
   let best: CatalogProduct["models"][number] | undefined;
   let bestScore = 0;
   for (const candidate of catalog.models) {
-    const score = matchScore(input, [candidate.name]);
+    const score = matchScore(input, [candidate.name, candidate.name_spoken ?? candidate.name]);
     if (score > bestScore) {
       best = candidate;
       bestScore = score;
     }
   }
   return best;
+}
+
+export function productNameSpoken(
+  product: string,
+  model: string | undefined,
+  catalog: CatalogProduct | undefined,
+  onFile?: CustomerProduct,
+): string {
+  if (onFile) return onFile.name_spoken;
+  const selectedModel = catalog
+    ? findCatalogModel(model ?? "", catalog) ?? findCatalogModel(product, catalog)
+    : undefined;
+  const spokenModel = selectedModel?.name_spoken ?? model ?? selectedModel?.name;
+  return spokenModel ? `${spokenModel} ${catalog?.type ?? product}` : catalog?.type ?? product;
 }
 
 export function warrantyStatus(purchaseMonth: string | undefined, warrantyMonths: number): "active" | "expired" | "unknown" {
