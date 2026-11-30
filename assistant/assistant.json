@@ -32,7 +32,7 @@
         "type": "speak",
         "id": "N1",
         "name": "Greeting",
-        "message": "Namaste, thank you for calling the V-Guard service line. I'm an automated assistant in an unofficial demo, and this call is recorded for quality.",
+        "message": "Namaste, you've reached the V-Guard service line. I'm an automated assistant in an unofficial demo, and this call is recorded for quality. How may I help you today?",
         "position": {
           "x": 0,
           "y": 240
@@ -42,7 +42,7 @@
         "type": "prompt",
         "id": "N2",
         "name": "Identify caller",
-        "instructions": "# This step: get to know the caller\nCall get_caller_profile first, before you say anything else.\nIf it finds the caller, greet them by first name. If they have already said why they are calling, acknowledge it and carry on; otherwise ask how you can help.\nIf it does not, ask for their name, then the six-digit pincode where the product is. Read the pincode back digit by digit, and after they confirm, call check_pincode with it and their first name.",
+        "instructions": "# This step: get to know the caller\nThe greeting has already asked how you can help, so do not ask it again.\nCall get_caller_profile first, before you reply.\nIf it finds the caller, use their first name and respond to what they said they need.\nIf it does not, ask for their name, then the six-digit pincode where the product is. Read the pincode back digit by digit, and after they confirm, call check_pincode with it and their first name.",
         "instructions_mode": "append",
         "position": {
           "x": 320,
