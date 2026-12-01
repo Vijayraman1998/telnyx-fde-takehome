@@ -140,7 +140,7 @@ Use `--dry-run` to only generate `assistant/assistant.json`.
 ## How this was built
 
 The product code under `edge/`, `scripts/` and `evals/` was written by OpenCode with Telnyx-hosted models, mostly
-Kimi-K3.1-Pro, with GLM-5.3 for some fixes. Each change started from a written task prompt; all 25 are in
+Kimi-K3.1-Pro, with GLM-5.3 for some fixes. Each change started from a written task prompt; all 32 (tasks 1 to 31, plus a follow-up 1b) are in
 `docs/opencode-prompts/`. `docs/opencode-log.md` records what each run did and what was accepted.
 
 Claude (Anthropic) worked as architect and reviewer:

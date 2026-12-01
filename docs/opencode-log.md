@@ -96,6 +96,23 @@ hung two runs.
   `register_installation` with `purchase_channel` "online" before asking. Online needs the fewest fields, so it was a
   shortcut. A stronger prompt did not stop it. The server now requires `purchase_place_words` and accepts online only
   when those words say online. One run; the rerun then passed the online, store and full-call scenarios.
+- Task 26 (the caller's words must match the channel): after task 25 the model filled `purchase_place_words` itself,
+  for example "store" for a caller who never said where. The server now checks the words against keyword lists for
+  online, store and canteen. One run.
+- Task 27 (`check_pincode` needs the caller's own words): in run 20261201-1012 the caller gave only "Indiranagar,
+  behind the 100 Feet Road metro" and the model passed 560038, a real pincode it knew from the area name. That pincode
+  is not in the demo coverage list, so the visit was refused and the caller got no ticket. The server now requires
+  `pincode_words` and checks that the six digits, spoken or written, appear in them. The prompt also asks for the
+  pincode as its own question. One run.
+- Task 28 (`pincode_unknown` needs the caller's own words, such as "I don't know" or "pata nahi"): this closes the
+  opposite shortcut, a model skipping the pincode question by claiming the caller did not know it. One run, watched by
+  a read-only monitor agent. A rerun of the five pincode scenarios passed 5 of 5.
+- Task 29 (the goodbye step hangs up): the live assistant had no hang-up tool, so on a phone call the line stayed open
+  after goodbye. The push script now finds the account's hang-up tool and attaches it to N13 only. One run.
+- Task 30 (speech recognition on Azure, `azure/fast` with `en-IN` in `centralindia`): the setting was first applied by
+  hand, then moved into the push script so every deploy sets it. One run.
+- Task 31 (the mock customer on +919800000001 renamed from Priya to Kavya, because the assistant is now called Priya to
+  match its female voice): one run.
 
 Each task was reviewed by Claude against its prompt before commit. A change was accepted only when the prompt's own
 checks passed (`tsc`, `node:test` in `edge/` and `evals/`, and the push-assistant dry run).
