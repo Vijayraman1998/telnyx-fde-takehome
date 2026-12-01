@@ -10,6 +10,11 @@ interface EdgeTool {
 }
 
 interface AssistantDocument {
+  transcription: {
+    model: string;
+    language: string;
+    region: string;
+  };
   conversation_flow: {
     nodes: Array<Record<string, unknown>>;
   };
@@ -35,6 +40,14 @@ const assistant = JSON.parse(await readFile("assistant/assistant.json", "utf8"))
 const toolDocuments = JSON.parse(await readFile("assistant/tools.json", "utf8")) as ToolDocuments;
 const edgeToolsModulePath = "../../edge/src/tools/index.ts";
 const { TOOLS } = await import(edgeToolsModulePath) as { TOOLS: EdgeTool[] };
+
+test("the dry-run assistant has the exact Azure Indian English transcription", () => {
+  assert.deepEqual(assistant.transcription, {
+    model: "azure/fast",
+    language: "en-IN",
+    region: "centralindia",
+  });
+});
 
 test("the dry-run N1 message is the exact greeting in prompts.md", () => {
   const match = /## N1 \[speak\][^\n]*\r?\n\s*```text\r?\n([^\n]+)\r?\n```/.exec(prompts);

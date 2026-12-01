@@ -6,6 +6,7 @@ const API = "https://api.telnyx.com/v2";
 const ASSISTANT_NAME = "V-Guard Service Line (unofficial demo)";
 const MCP_NAME = "vguard-service";
 const MODEL = "openai/gpt-5.4-mini";
+const TRANSCRIPTION = { model: "azure/fast", language: "en-IN", region: "centralindia" } as const;
 const HUMAN_EDGE = "The caller has asked to speak with a person, an agent or customer care, asked to be transferred, asked to talk in a language other than English, or could not be understood after two tries.";
 
 const PROMPTS_PATH = "assistant/prompts.md";
@@ -584,6 +585,7 @@ function buildAssistantBody(flow: ParsedFlow, mcpServerId: string) {
   return {
     model: MODEL,
     name: ASSISTANT_NAME,
+    transcription: TRANSCRIPTION,
     instructions: flow.instructions,
     mcp_servers: [{ id: mcpServerId }],
     dynamic_variables_webhook_url: `${EDGE}/dv`,
@@ -610,6 +612,7 @@ function printSummary(assistantId: string, flow: ParsedFlow, hangupId: string): 
       `expression=${counts.expression} llm=${counts.llm} default=${counts.default} actions=every-step`,
   );
   console.log(`hangup=${hangupId} on N13`);
+  console.log(`transcription=${TRANSCRIPTION.model} ${TRANSCRIPTION.language} ${TRANSCRIPTION.region}`);
 }
 
 async function apiRequest(apiKey: string, method: string, path: string, body?: unknown): Promise<unknown> {
