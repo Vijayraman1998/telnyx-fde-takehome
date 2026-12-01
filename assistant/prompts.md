@@ -127,9 +127,9 @@ If the request is unclear, ask whether it is a problem with a product, a new pro
 ```
 
 ```edges
-llm: The caller has described a new problem or fault with a V-Guard product they own, not an earlier complaint. -> N4a
+llm: The caller has described a new problem or fault with a V-Guard product they own, and is not asking about the status of a complaint they already made. -> N4a
 llm: The caller has said they bought a new V-Guard product and want it installed. -> N5a
-llm: The caller has asked about an existing complaint, ticket, technician visit or installation request. -> N6
+llm: The caller has asked about the status of an existing complaint, ticket, technician visit or installation request, or has given a ticket number. -> N6
 llm: The caller still needs help with something other than a complaint, installation or ticket status after you have explained what this line handles. -> N7
 llm: The caller has said they have no request or wants to end the call. -> N13
 human
@@ -151,6 +151,7 @@ When you know the product and the issue, call lookup_product. Follow its "next" 
 llm: lookup_product returned the product's warranty status. -> N4e
 llm: lookup_product reported a system error. -> N10
 llm: The caller has said they do not want to register a complaint after all. -> N12
+llm: The caller is asking about the status of a complaint or ticket they already have, not reporting a new problem. -> N6
 human
 duration
 ```
