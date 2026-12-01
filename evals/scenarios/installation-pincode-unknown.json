@@ -24,9 +24,6 @@
         }
       }
     ],
-    "tools_not_called": [
-      "check_pincode"
-    ],
     "final_node": "N13"
   }
 }

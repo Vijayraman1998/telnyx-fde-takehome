@@ -4,11 +4,12 @@ import worker from "../src/index";
 import { capture } from "../src/capture";
 import { ServiceDesk } from "../src/desk";
 import { handleMcp } from "../src/mcp";
-import { CATALOG } from "../src/seed";
+import { CATALOG, PINCODES } from "../src/seed";
 import { READ_TOOLS, TOOLS } from "../src/tools";
 import { installationSchema } from "../src/tools/booking";
 import { complaintSchema } from "../src/tools/complaint";
 import { lookupProductSchema } from "../src/tools/lookup";
+import { pincodeDigitsFromWords } from "../src/tools/pincode";
 
 type Payload = Record<string, any>;
 
@@ -246,6 +247,64 @@ test("write-tool descriptions distinguish creation from status requests and pres
   }
 });
 
+test("pincodeDigitsFromWords keeps only digits spoken or written by the caller", () => {
+  const cases = [
+    ["five six zero zero three four", "560034"],
+    ["560034", "560034"],
+    ["5 6 0 0 3 4", "560034"],
+    ["five six double oh three four", "560034"],
+    ["it is 560-034 sir", "560034"],
+    ["Indiranagar, behind the 100 Feet Road metro", "100"],
+  ] as const;
+  for (const [words, digits] of cases) {
+    assert.equal(pincodeDigitsFromWords(words), digits, words);
+  }
+});
+
+test("check_pincode rejects a pincode inferred from an area and does not approve registration", async () => {
+  const { env, actor } = fakeEnvironment();
+  const caller = "+919800000002";
+  const guessed = await callTool(env, "check_pincode", {
+    pincode: "560038",
+    pincode_words: "Indiranagar, Bengaluru, behind the 100 Feet Road metro station",
+    first_name: "Sunita",
+  }, caller);
+  assert.equal(guessed.pincode_serviceable, "missing_details");
+  assert.deepEqual(guessed.missing, ["pincode_words"]);
+  assert.equal(guessed.pincode_spoken, "");
+  assert.equal(guessed.area_spoken, "");
+  assert.equal(guessed.customer_first_name, "Sunita");
+  assert.equal(guessed.next, "The caller has not said this pincode in this call. Never work out a pincode from an area or landmark. Ask the caller for the six-digit pincode of the visit address. If they say they do not know it, tell them that is fine, do not call check_pincode, and register the visit with pincode_unknown true and their address or landmark.");
+
+  const unchecked = await callAction(env, "register_installation", installationArgs({
+    area: "Indiranagar, Bengaluru, behind the 100 Feet Road metro station",
+    pincode: "560038",
+  }), caller);
+  assert.equal(unchecked.installation_result, "pincode_not_checked");
+  assert.equal(unchecked.reason, "pincode_not_checked");
+  assert.deepEqual(await actor.tickets(caller), []);
+});
+
+test("check_pincode accepts a covered seed pincode spoken as words", async () => {
+  const { env } = fakeEnvironment();
+  assert.ok(PINCODES["560001"]);
+  const checked = await callTool(env, "check_pincode", {
+    pincode: "560001",
+    pincode_words: "five six zero zero zero one",
+  });
+  assert.equal(checked.pincode_serviceable, "true");
+  assert.equal(checked.area_spoken, PINCODES["560001"]);
+});
+
+test("check_pincode returns false for an uncovered pincode said by the caller", async () => {
+  const { env } = fakeEnvironment();
+  const checked = await callTool(env, "check_pincode", {
+    pincode: "560038",
+    pincode_words: "five six zero zero three eight",
+  });
+  assert.equal(checked.pincode_serviceable, "false");
+});
+
 test("product_type enums reject products outside the catalog and offline installations require all visit details", () => {
   assert.equal(lookupProductSchema.safeParse({
     product_type: "toaster",
@@ -308,7 +367,7 @@ test("validation failures return field-specific missing_details instead of syste
 
   const pincode = await callTool(env, "check_pincode", {}, caller);
   assert.equal(pincode.pincode_serviceable, "missing_details");
-  assert.deepEqual(pincode.missing, ["pincode"]);
+  assert.deepEqual(pincode.missing, ["pincode", "pincode_words"]);
   assert.match(pincode.next, /pincode_unknown true/);
   assert.doesNotMatch(pincode.next, /unavailable/);
 });
@@ -496,7 +555,7 @@ test("expired and unknown warranty complaints return their exact 279-rupee charg
     product: "voltage stabiliser",
     problem: "There is no display",
   }, caller);
-  await callTool(unknownSetup.env, "check_pincode", { pincode: "560001" }, caller);
+  await callTool(unknownSetup.env, "check_pincode", { pincode: "560001", pincode_words: "five six zero zero zero one" }, caller);
   const unknown = await callAction(unknownSetup.env, "create_complaint", complaintArgs({
     product_type: "stabiliser",
     product: "voltage stabiliser",
@@ -587,7 +646,7 @@ test("complaint guards require the same looked-up product and a checked new pinc
   assert.equal(unchecked.reason, "pincode_not_checked");
   assert.equal((await actor.tickets(caller)).length, 0);
 
-  const checked = await callTool(env, "check_pincode", { pincode: "560001" }, caller);
+  const checked = await callTool(env, "check_pincode", { pincode: "560001", pincode_words: "five six zero zero zero one" }, caller);
   assert.equal(checked.next_step, "ask_whatsapp");
   const created = await callAction(env, "create_complaint", complaintArgs({
     product: "ceiling fan",
@@ -647,7 +706,7 @@ test("store and canteen installation purchase-place words must match their chann
     const { env, actor } = fakeEnvironment();
     const caller = "+919800000002";
     if (item.outcome === "registered") {
-      await callTool(env, "check_pincode", { pincode: "560001" }, caller);
+      await callTool(env, "check_pincode", { pincode: "560001", pincode_words: "five six zero zero zero one" }, caller);
     }
     const result = await callAction(env, "register_installation", item.args, caller);
     assert.equal(result.installation_result, item.outcome, item.label);
@@ -708,7 +767,7 @@ test("store installation registration has no visit window and gives only the tic
   assert.equal(unchecked.reason, "pincode_not_checked");
   assert.equal((await actor.tickets(caller)).length, 0);
 
-  await callTool(env, "check_pincode", { pincode: "560001", first_name: "Ravi" }, caller);
+  await callTool(env, "check_pincode", { pincode: "560001", pincode_words: "five six zero zero zero one", first_name: "Ravi" }, caller);
   const registered = await callAction(env, "register_installation", installationArgs({ model: null }), caller);
   assert.equal(registered.installation_result, "registered");
   assert.equal(registered.next_step, "wrap_up");
@@ -808,7 +867,7 @@ test("a checked pincode for a new visit area creates tickets with the matching a
         problem: "It only hums and does not spin",
       }, caller);
     }
-    await callTool(env, "check_pincode", { pincode: "560001" }, caller);
+    await callTool(env, "check_pincode", { pincode: "560001", pincode_words: "five six zero zero zero one" }, caller);
     const result = await callAction(env, item.name, { ...item.args, pincode: "560001" }, caller);
     assert.equal(result[item.resultField], item.outcome, item.name);
     const ticket = (await actor.tickets(caller)).find((candidate) => candidate.id === result.ticket_id);
@@ -883,7 +942,7 @@ test("pincode_unknown applies at a new area even if the file pincode is still su
 test("a product lookup after an installation asks where the product was bought", async () => {
   const { env, actor } = fakeEnvironment();
   const caller = "+919800000002";
-  await callTool(env, "check_pincode", { pincode: "560001", first_name: "Ravi" }, caller);
+  await callTool(env, "check_pincode", { pincode: "560001", pincode_words: "five six zero zero zero one", first_name: "Ravi" }, caller);
   const registered = await callAction(env, "register_installation", installationArgs({ model: null }), caller);
   assert.equal(registered.installation_result, "registered");
   const afterInstallation = await actor.session("test-conversation");
@@ -1012,7 +1071,7 @@ test("a duplicate complaint does not block installation and status lists both ti
 test("different installation products create separate tickets and same-conversation retries are idempotent", async () => {
   const { env, actor } = fakeEnvironment();
   const caller = "+919800000002";
-  await callTool(env, "check_pincode", { pincode: "560001" }, caller);
+  await callTool(env, "check_pincode", { pincode: "560001", pincode_words: "five six zero zero zero one" }, caller);
   const fan = await callAction(env, "register_installation", installationArgs({
     product_type: "fan",
     product: "ceiling fan",
@@ -1033,7 +1092,7 @@ test("different installation products create separate tickets and same-conversat
 test("a real installation system failure still returns error", async () => {
   const { env, actor } = fakeEnvironment();
   const caller = "+919800000002";
-  await callTool(env, "check_pincode", { pincode: "560001" }, caller);
+  await callTool(env, "check_pincode", { pincode: "560001", pincode_words: "five six zero zero zero one" }, caller);
   actor.registerInstallation = async () => { throw new Error("storage unavailable"); };
   const result = await callAction(env, "register_installation", installationArgs(), caller);
   assert.equal(result.installation_result, "error");
@@ -1063,7 +1122,7 @@ test("concurrent action retries return one ticket per product and request type",
     product: "ceiling fan",
     problem: "It is humming",
   }, caller);
-  await callTool(env, "check_pincode", { pincode: "560001" }, caller);
+  await callTool(env, "check_pincode", { pincode: "560001", pincode_words: "five six zero zero zero one" }, caller);
   const args = complaintArgs({
     product: "ceiling fan",
     problem: "It is humming",

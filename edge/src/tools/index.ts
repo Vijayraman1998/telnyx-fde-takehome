@@ -47,6 +47,10 @@ const pincode = {
   pattern: "^\\d{6}$",
   description: "six digits the caller said, or the pincode on file if they chose that address; never guess",
 };
+const pincodeWords = {
+  type: "string",
+  description: "the caller's exact words from this call in which they said the pincode, for example 'five six zero zero three four'. Never fill this from an area name.",
+};
 const pincodeUnknown = {
   type: "boolean",
   description: "true when the caller said they do not know the pincode of the visit address",
@@ -65,14 +69,15 @@ export const TOOLS: ToolDefinition[] = [
   }),
   define({
     name: "check_pincode",
-    description: "Use after a new caller gives their six-digit visit pincode, or when an existing caller gives a different pincode. Call it to check whether technicians cover that area. Only with a pincode the caller said in this conversation; never guess one. If the caller does not know it, do not call this tool.",
+    description: "Use after a new caller gives their six-digit visit pincode, or when an existing caller gives a different pincode. Call it to check whether technicians cover that area. Only with a pincode the caller said in this conversation; never guess one. If the caller does not know it, do not call this tool. Pass the caller's own words in pincode_words. Never work out a pincode from an area or landmark.",
     inputSchema: {
       type: "object",
       properties: {
         pincode,
+        pincode_words: pincodeWords,
         first_name: { type: "string", description: "the caller's first name if they said it" },
       },
-      required: ["pincode"],
+      required: ["pincode", "pincode_words"],
       additionalProperties: false,
     },
     schema: pincodeSchema,

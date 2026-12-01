@@ -131,7 +131,7 @@ llm: The caller has described a new problem or fault with a V-Guard product they
 llm: The caller has said they bought a new V-Guard product and want it installed. -> N5a
 llm: The caller has asked about an existing complaint, ticket, technician visit or installation request. -> N6
 llm: The caller still needs help with something other than a complaint, installation or ticket status after you have explained what this line handles. -> N7
-llm: The caller has said they have no request or want to end the call. -> N13
+llm: The caller has said they have no request or wants to end the call. -> N13
 human
 duration
 ```
@@ -141,7 +141,7 @@ duration
 ```text
 # This step: the product and the issue
 Ask these one at a time, skipping any the caller has already answered:
-1. Whether this is for the address on file, naming it. If they say yes, use the pincode on file and do not ask for one. If there is none, or the caller says no, ask for the new address or a nearby landmark and that address's six-digit pincode; the pincode on file does not apply to a new address. Read a new pincode back digit by digit and call check_pincode. If they do not know the pincode, do not ask again.
+1. Whether this is for the address on file, naming it. If they say yes, use the pincode on file and do not ask for one. If there is none, or the caller says no, ask for the new address or a nearby landmark. Once they have given it, ask as a separate question for that address's six-digit pincode; the pincode on file does not apply to a new address. Read a new pincode back digit by digit and call check_pincode with the caller's own words. Never work out a pincode from the area or landmark. If they do not know the pincode, do not ask again.
 2. Which V-Guard product the complaint is about. If get_caller_profile listed products on file, name them and ask which one.
 3. What the issue is, in the caller's own words.
 When you know the product and the issue, call lookup_product. Follow its "next" field.
@@ -179,7 +179,7 @@ duration
 ```text
 # This step: register the installation
 Ask these one at a time, skipping any the caller has already answered:
-1. Whether this is for the address on file, naming it. If they say yes, use the pincode on file and do not ask for one. If there is none, or the caller says no, ask for the new address or a nearby landmark and that address's six-digit pincode; the pincode on file does not apply to a new address. Read a new pincode back digit by digit and call check_pincode. If they do not know the pincode, do not ask again.
+1. Whether this is for the address on file, naming it. If they say yes, use the pincode on file and do not ask for one. If there is none, or the caller says no, ask for the new address or a nearby landmark. Once they have given it, ask as a separate question for that address's six-digit pincode; the pincode on file does not apply to a new address. Read a new pincode back digit by digit and call check_pincode with the caller's own words. Never work out a pincode from the area or landmark. If they do not know the pincode, do not ask again.
 2. Which V-Guard product they want installed. The product type in their words is enough; if they do not know the model, carry on without it.
 3. Where they bought it: online, from a store, or from a canteen. Always ask this out loud and wait for their answer, even if you think you know. Saying "I bought it" or "last week" does not tell you where.
 Only after the caller has said in this call that they bought it online, call register_installation with purchase_channel online; it creates no ticket. Then follow its "next" field. Never call register_installation before the caller has answered question 3.
@@ -189,7 +189,7 @@ Then call register_installation straight away, without reading the details back.
 ```
 
 ```edges
-llm: register_installation returned a ticket number, or said an installation is already registered for this product. -> N12
+llm: register_installation returned a ticket number, or said there is already an open installation for this product. -> N12
 llm: The caller bought the product online and you have told them a technician will visit. -> N13
 llm: check_pincode said the pincode is not serviceable. -> N9
 llm: register_installation or check_pincode reported a system error. -> N10
@@ -214,7 +214,7 @@ expr: ticket_result == "error" -> N10
 llm: get_ticket_status said the ticket is overdue. -> N7
 llm: get_ticket_status reported a system error. -> N10
 llm: The caller has described a new problem with a product and wants to register a complaint. -> N4a
-llm: The caller has heard the ticket update and has no more questions about it. -> N12
+llm: The caller has heard the ticket update and has no more questions. -> N12
 human
 duration
 ```
