@@ -329,8 +329,7 @@ test("the eval reset is called once per scenario with the configured admin token
 
   try {
     for (const [index, scenarioId] of ["first-scenario", "second-scenario"].entries()) {
-      if (index === 0) delete process.env.VGUARD_ADMIN_TOKEN;
-      else process.env.VGUARD_ADMIN_TOKEN = "test-reset-token";
+      process.env.VGUARD_ADMIN_TOKEN = index === 0 ? "first-reset-token" : "test-reset-token";
       const apiCalls: ApiCall[] = [];
       await resetDemoData(apiCalls);
       assert.equal(requests.length, index + 1, scenarioId);
@@ -349,11 +348,36 @@ test("the eval reset is called once per scenario with the configured admin token
   assert.equal(requests.length, 2);
   assert.deepEqual(requests.map((request) => request.url), [RESET_URL, RESET_URL]);
   assert.deepEqual(requests.map((request) => request.method), ["POST", "POST"]);
-  assert.deepEqual(requests.map((request) => request.token), ["demo-reset", "test-reset-token"]);
+  assert.deepEqual(requests.map((request) => request.token), ["first-reset-token", "test-reset-token"]);
+});
+
+test("an eval reset without VGUARD_ADMIN_TOKEN rejects clearly without making a request", async () => {
+  const originalFetch = globalThis.fetch;
+  const originalToken = process.env.VGUARD_ADMIN_TOKEN;
+  let requested = false;
+  globalThis.fetch = async () => {
+    requested = true;
+    return new Response(JSON.stringify({ ok: true }), { status: 200 });
+  };
+  delete process.env.VGUARD_ADMIN_TOKEN;
+
+  try {
+    await assert.rejects(
+      () => resetDemoData([]),
+      /Demo data reset failed: VGUARD_ADMIN_TOKEN is not set in the environment\./,
+    );
+    assert.equal(requested, false);
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (originalToken === undefined) delete process.env.VGUARD_ADMIN_TOKEN;
+    else process.env.VGUARD_ADMIN_TOKEN = originalToken;
+  }
 });
 
 test("a failed eval reset rejects with a clear scenario setup error", async () => {
   const originalFetch = globalThis.fetch;
+  const originalToken = process.env.VGUARD_ADMIN_TOKEN;
+  process.env.VGUARD_ADMIN_TOKEN = "test-reset-token";
   globalThis.fetch = async () => new Response("reset unavailable", {
     status: 503,
     statusText: "Service Unavailable",
@@ -365,5 +389,7 @@ test("a failed eval reset rejects with a clear scenario setup error", async () =
     );
   } finally {
     globalThis.fetch = originalFetch;
+    if (originalToken === undefined) delete process.env.VGUARD_ADMIN_TOKEN;
+    else process.env.VGUARD_ADMIN_TOKEN = originalToken;
   }
 });

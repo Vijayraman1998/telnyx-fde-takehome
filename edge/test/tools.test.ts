@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import worker from "../src/index";
+import { capture } from "../src/capture";
 import { ServiceDesk } from "../src/desk";
 import { handleMcp } from "../src/mcp";
 import { CATALOG } from "../src/seed";
@@ -126,6 +127,67 @@ function installationArgs(overrides: Payload = {}): Payload {
 async function lookup(env: Env, args: Payload, caller = "+919800000001"): Promise<Payload> {
   return callTool(env, "lookup_product", args, caller);
 }
+
+test("admin reset is disabled without a secret and requires the configured token", async () => {
+  const { env } = fakeEnvironment();
+  const request = (token?: string) => worker.fetch(new Request("http://localhost/admin/reset", {
+    method: "POST",
+    ...(token === undefined ? {} : { headers: { "x-admin-token": token } }),
+  }), env);
+
+  for (const configuredToken of [undefined, ""]) {
+    env.ADMIN_TOKEN = configuredToken;
+    const response = await request();
+    assert.equal(response.status, 503);
+    assert.deepEqual(await response.json(), { error: "Reset disabled" });
+  }
+
+  env.ADMIN_TOKEN = "reset-secret";
+  assert.equal((await request()).status, 401);
+  assert.equal((await request("wrong-secret")).status, 401);
+  assert.equal((await request("reset-secret")).status, 200);
+});
+
+test("debug captures require a configured, matching debug token", async () => {
+  const { env } = fakeEnvironment();
+  const request = (token?: string) => worker.fetch(new Request("http://localhost/spike/debug", {
+    ...(token === undefined ? {} : { headers: { "x-debug-token": token } }),
+  }), env);
+
+  for (const configuredToken of [undefined, ""]) {
+    env.DEBUG_TOKEN = configuredToken;
+    assert.equal((await request()).status, 401);
+  }
+
+  env.DEBUG_TOKEN = "debug-secret";
+  assert.equal((await request("wrong-secret")).status, 401);
+  const authorized = await request("debug-secret");
+  assert.equal(authorized.status, 200);
+  assert.deepEqual(await authorized.json(), { records: [] });
+});
+
+test("capture redacts token headers and masks all ten-plus-digit phone numbers", async () => {
+  const { env, actor } = fakeEnvironment();
+  await capture(env, "dv", new Request("http://localhost/dv", {
+    method: "POST",
+    headers: {
+      "x-admin-token": "admin-secret",
+      "x-debug-token": "debug-secret",
+    },
+  }), JSON.stringify({
+    us: "+14155553210",
+    without_plus: "14155553210",
+    india: "+919800000001",
+  }), undefined, { conv: "redaction-test", duration_ms: 0 });
+
+  const records = await actor.getCaptures("redaction-test", 10) as Payload[];
+  assert.equal(records.length, 1);
+  assert.equal(records[0].headers["x-admin-token"], "<redacted len=12>");
+  assert.equal(records[0].headers["x-debug-token"], "<redacted len=12>");
+  assert.equal(records[0].body.us, "+XXXXXXX3210");
+  assert.equal(records[0].body.without_plus, "XXXXXXX3210");
+  assert.equal(records[0].body.india, "+XXXXXXXX0001");
+});
 
 test("MCP exposes only four read tools and every input property has a description", async () => {
   const { env } = fakeEnvironment();
@@ -315,6 +377,59 @@ test("an active-warranty complaint is created immediately with no read-back argu
   assert.equal(ticket?.pincode, "560034");
   assert.equal(ticket?.visit_window, undefined);
   assert.match(ticket?.status ?? "", /service team will call to schedule the visit/);
+});
+
+test("create_complaint retries with reordered, null, and empty arguments return the cached result", async () => {
+  const { env, actor, kv } = fakeEnvironment();
+  const caller = "+919800000001";
+  await lookup(env, {
+    product_type: "fan",
+    product: "Insight-G ceiling fan",
+    problem: "It only hums and does not spin",
+  }, caller);
+  const args = complaintArgs({ pincode_unknown: null });
+  const first = await callAction(env, "create_complaint", args, caller);
+  const reordered = Object.fromEntries(Object.entries({ ...args, ignored: "" }).reverse());
+  const repeated = await callAction(env, "create_complaint", reordered, caller);
+
+  assert.deepEqual(repeated, first);
+  assert.equal((await actor.tickets(caller)).length, 1);
+  assert.equal(kv.size, 1);
+  const [key, stored] = [...kv.entries()][0];
+  assert.match(key, /^idem:test-conversation:create_complaint:[0-9a-f]{64}$/);
+  assert.deepEqual(JSON.parse(stored), first);
+});
+
+test("missing_details action results are not stored in KV", async () => {
+  const { env, actor, kv } = fakeEnvironment();
+  const caller = "+919800000001";
+  await lookup(env, {
+    product_type: "fan",
+    product: "Insight-G ceiling fan",
+    problem: "It only hums and does not spin",
+  }, caller);
+  const result = await callAction(env, "create_complaint", complaintArgs({ whatsapp: null }), caller);
+
+  assert.equal(result.complaint_result, "missing_details");
+  assert.equal(kv.size, 0);
+  assert.deepEqual(await actor.tickets(caller), []);
+});
+
+test("KV get and put failures do not prevent complaint creation", async () => {
+  const { env, actor } = fakeEnvironment();
+  env.KV.get = async () => { throw new Error("KV get unavailable"); };
+  env.KV.put = async () => { throw new Error("KV put unavailable"); };
+  const caller = "+919800000001";
+  await lookup(env, {
+    product_type: "fan",
+    product: "Insight-G ceiling fan",
+    problem: "It only hums and does not spin",
+  }, caller);
+  const result = await callAction(env, "create_complaint", complaintArgs(), caller);
+
+  assert.equal(result.complaint_result, "created");
+  assert.ok(result.ticket_id);
+  assert.equal((await actor.tickets(caller)).length, 1);
 });
 
 test("expired and unknown warranty complaints return their exact 279-rupee charge notes", async () => {
@@ -921,7 +1036,7 @@ test("log_call permanently stores every reason type and returns its exact next i
     next: "Tell the caller no agent is available right now, that the call is logged and someone from the service team will get back to them, then say goodbye.",
   }, {
     reason_type: "other_language",
-    next: "Tell the caller you can only understand English, that the call is logged and someone from the service team will get back to them soon, then say goodbye.",
+    next: "Say sorry, you can only understand English and cannot help in Hindi or any other language. Tell the caller someone from the service team will call them back, then say goodbye.",
   }, {
     reason_type: "not_understood",
     next: "Tell the caller you are having trouble understanding them and that the call is logged, then say goodbye.",
@@ -947,6 +1062,11 @@ test("log_call permanently stores every reason type and returns its exact next i
     assert.equal(result.call_logged, "true", item.reason_type);
     assert.equal(result.next_step, "wrap_up", item.reason_type);
     assert.equal(result.next, item.next, item.reason_type);
+    if (item.reason_type === "other_language") {
+      assert.match(result.next, /only understand English/);
+      assert.match(result.next, /call them back/);
+      assert.doesNotMatch(result.next, /agent/i);
+    }
     if (index === 0) assert.equal(result.warning, "no conversation id");
   }
 

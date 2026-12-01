@@ -12,7 +12,7 @@ type Args = z.infer<typeof logCallSchema>;
 
 const NEXT_BY_REASON: Record<LogCallReasonType, string> = {
   agent_request: "Tell the caller no agent is available right now, that the call is logged and someone from the service team will get back to them, then say goodbye.",
-  other_language: "Tell the caller you can only understand English, that the call is logged and someone from the service team will get back to them soon, then say goodbye.",
+  other_language: "Say sorry, you can only understand English and cannot help in Hindi or any other language. Tell the caller someone from the service team will call them back, then say goodbye.",
   not_understood: "Tell the caller you are having trouble understanding them and that the call is logged, then say goodbye.",
   overdue_ticket: "Apologise briefly, tell the caller the call is logged and someone from the service team will get back to them soon, then say goodbye.",
   other: "Apologise briefly, tell the caller the call is logged and someone from the service team will get back to them soon, then say goodbye.",

@@ -22,7 +22,7 @@ export interface LoggedRequestOptions {
   calls: ApiCall[];
   timeoutMs?: number;
   authenticate?: boolean;
-  headers?: Record<string, string>;
+  headers?: Record<string, string | undefined>;
 }
 
 export function asRecord(value: unknown): Record<string, unknown> | null {
@@ -66,6 +66,14 @@ export function apiKey(): string {
   return key;
 }
 
+function adminToken(): string {
+  const token = process.env.VGUARD_ADMIN_TOKEN;
+  if (!token) {
+    throw new Error("VGUARD_ADMIN_TOKEN is not set in the environment.");
+  }
+  return token;
+}
+
 /** Perform and record one HTTP request. Headers are deliberately never recorded. */
 export async function loggedRequest(options: LoggedRequestOptions): Promise<unknown> {
   const started = Date.now();
@@ -80,7 +88,10 @@ export async function loggedRequest(options: LoggedRequestOptions): Promise<unkn
   let failure: string | undefined;
 
   try {
-    const headers: Record<string, string> = { accept: "application/json", ...options.headers };
+    const headers: Record<string, string> = { accept: "application/json" };
+    for (const [name, value] of Object.entries(options.headers ?? {})) {
+      if (value !== undefined) headers[name] = value;
+    }
     if (options.body !== undefined) {
       headers["content-type"] = "application/json";
     }
@@ -141,7 +152,7 @@ export async function resetDemoData(calls: ApiCall[]): Promise<void> {
     await loggedRequest({
       method: "POST",
       url: RESET_URL,
-      headers: { "x-admin-token": process.env.VGUARD_ADMIN_TOKEN ?? "demo-reset" },
+      headers: { "x-admin-token": adminToken() },
       calls,
       authenticate: false,
     });

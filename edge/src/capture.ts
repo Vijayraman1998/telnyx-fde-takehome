@@ -1,3 +1,5 @@
+const REDACTED_HEADERS = new Set(["authorization", "cookie", "x-admin-token", "x-debug-token"]);
+
 export interface CaptureResponse {
   status: number;
   body: string;
@@ -20,7 +22,10 @@ function parsed(value: unknown): unknown {
 
 function redacted(value: unknown): unknown {
   if (typeof value === "string") {
-    return value.replace(/\+91\d{10}/g, (phone) => `+91******${phone.slice(-4)}`);
+    return value.replace(/\+?\d{10,}/g, (phone) => {
+      const digits = phone.startsWith("+") ? phone.slice(1) : phone;
+      return `${phone.startsWith("+") ? "+" : ""}${"X".repeat(digits.length - 4)}${digits.slice(-4)}`;
+    });
   }
   if (Array.isArray(value)) return value.map(redacted);
   if (typeof value === "object" && value !== null) {
@@ -40,7 +45,7 @@ export async function capture(
   try {
     const headers: Record<string, string> = {};
     for (const [name, value] of req.headers.entries()) {
-      headers[name] = name.toLowerCase() === "authorization" || name.toLowerCase() === "cookie"
+      headers[name] = REDACTED_HEADERS.has(name.toLowerCase())
         ? `<redacted len=${value.length}>`
         : value;
     }

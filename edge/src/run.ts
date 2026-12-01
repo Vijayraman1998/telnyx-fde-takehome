@@ -21,6 +21,46 @@ export interface ToolExecution {
 
 const ACTION_NAMES = new Set(["create_complaint", "register_installation", "log_call"]);
 
+function sortedJson(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(sortedJson);
+  if (typeof value !== "object" || value === null) return value;
+  return Object.fromEntries(Object.entries(value)
+    .filter(([, field]) => field !== null && field !== "")
+    .sort(([left], [right]) => left < right ? -1 : left > right ? 1 : 0)
+    .map(([key, field]) => [key, sortedJson(field)]));
+}
+
+async function actionIdempotencyKey(conv: string, name: string, args: JsonObject): Promise<string> {
+  const json = JSON.stringify(sortedJson(args));
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(json));
+  const hash = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+  return `idem:${conv}:${name}:${hash}`;
+}
+
+async function cachedActionResult(env: Env, key: string): Promise<JsonObject | null> {
+  try {
+    const cached = await env.KV.get(key);
+    return cached ? JSON.parse(cached) as JsonObject : null;
+  } catch {
+    return null;
+  }
+}
+
+function shouldStoreActionResult(name: string, result: JsonObject): boolean {
+  return (name === "create_complaint" && result.complaint_result === "created") ||
+    (name === "register_installation" &&
+      (result.installation_result === "registered" || result.installation_result === "online_order")) ||
+    (name === "log_call" && result.call_logged === "true");
+}
+
+async function storeActionResult(env: Env, key: string, result: JsonObject): Promise<void> {
+  try {
+    await env.KV.put(key, JSON.stringify(result), { expirationTtl: 900 });
+  } catch {
+    // Idempotency is best-effort; a KV failure must not block the action.
+  }
+}
+
 function realConversationId(value: unknown): value is string {
   return typeof value === "string" && value.trim().length > 0 && value !== "none" && !value.includes("{{");
 }
@@ -132,6 +172,20 @@ export async function executeTool(
 
   const definition = TOOLS.find((tool) => tool.name === name);
   const isAction = ACTION_NAMES.has(name);
+  const cacheKey = mode === "action" && isAction && meta.conv !== "none"
+    ? await actionIdempotencyKey(meta.conv, name, cleanedArgs)
+    : null;
+  if (cacheKey) {
+    const cached = await cachedActionResult(env, cacheKey);
+    if (cached) {
+      return {
+        payload: cached,
+        outcome: outcomeFor(definition?.resultField, cached),
+        ...(convResolvedFrom ? { conv_resolved_from: convResolvedFrom } : {}),
+      };
+    }
+  }
+
   const progress = await actor.session(meta.conv);
   let payload: JsonObject;
 
@@ -185,6 +239,9 @@ export async function executeTool(
 
   const step = nextStep(progress, name, payload);
   payload = { ...payload, next_step: step.next_step, next: step.next };
+  if (cacheKey && shouldStoreActionResult(name, payload)) {
+    await storeActionResult(env, cacheKey, payload);
+  }
   return {
     payload,
     outcome: outcomeFor(definition?.resultField, payload),

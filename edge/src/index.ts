@@ -2,7 +2,6 @@ export { ServiceDesk } from "./desk";
 
 import { handleAction, type ActionLogDetails } from "./actions";
 import { capture } from "./capture";
-import { ADMIN_TOKEN } from "./config";
 import { buildDvResponse, dvCaller, dvConversation } from "./dv";
 import { handleMcp, type McpLogDetails } from "./mcp";
 import { asObject } from "./tools/common";
@@ -48,8 +47,8 @@ async function route(req: Request, env: Env, url: URL, details: LogDetails, star
       return Response.json({ ok: true });
 
     case "GET /spike/debug": {
-      const debugToken = (env as Env & { DEBUG_TOKEN?: string }).DEBUG_TOKEN;
-      if (debugToken !== undefined && req.headers.get("x-debug-token") !== debugToken) {
+      const debugToken = env.DEBUG_TOKEN;
+      if (!debugToken || req.headers.get("x-debug-token") !== debugToken) {
         details.outcome = "unauthorized";
         return Response.json({ error: "Unauthorized" }, { status: 401 });
       }
@@ -120,7 +119,11 @@ async function route(req: Request, env: Env, url: URL, details: LogDetails, star
     }
 
     case "POST /admin/reset": {
-      if (req.headers.get("x-admin-token") !== ADMIN_TOKEN) {
+      if (!env.ADMIN_TOKEN) {
+        details.outcome = "reset_disabled";
+        return Response.json({ error: "Reset disabled" }, { status: 503 });
+      }
+      if (req.headers.get("x-admin-token") !== env.ADMIN_TOKEN) {
         details.outcome = "unauthorized";
         return Response.json({ error: "Unauthorized" }, { status: 401 });
       }

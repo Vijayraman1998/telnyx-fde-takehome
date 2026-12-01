@@ -5,6 +5,8 @@ declare global {
   interface Env {
     DESK: ActorNamespace<ServiceDesk>;
     KV: KvNamespace;
+    ADMIN_TOKEN?: string;
+    DEBUG_TOKEN?: string;
   }
 }
 

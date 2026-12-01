@@ -152,6 +152,7 @@ async function finishScenario(run: RunLog): Promise<void> {
       url: `${DEBUG_URL}?${query.toString()}`,
       calls: run.api_calls,
       authenticate: false,
+      headers: { "x-debug-token": process.env.VGUARD_DEBUG_TOKEN },
     });
     run.server_records = capturesFromResponse(response);
   } catch (error) {
