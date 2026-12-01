@@ -116,7 +116,8 @@ Any other number is treated as a new caller.
 Each scenario in `evals/scenarios/` defines a caller persona, the facts the caller knows, and the tool calls and
 wording that must happen. `evals/run-all.ts` resets the demo state, runs every scenario, pairs each assistant turn
 with the server captures, and writes a report plus one timeline per scenario. The latest curated run is in
-[`evals/sample-run/`](evals/sample-run/).
+[`evals/sample-run/`](evals/sample-run/). It passes 11 of 17 scenarios on strict correctness, and its README
+explains each failure honestly, including one real defect: the model can invent a pincode the caller never gave.
 
 ## Setup and deploy
 
