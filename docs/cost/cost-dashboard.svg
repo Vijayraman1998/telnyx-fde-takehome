@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="424" viewBox="0 0 760 424" font-family="-apple-system,Segoe UI,Helvetica,Arial,sans-serif" role="img" aria-labelledby="t d">
+<title id="t">Where the Telnyx challenge credit went</title>
+<desc id="d">Inference cost by model: Kimi-K3.1-Pro $50.68, gpt-5.4-mini $2.67, GLM-5.3 $1.00, Llama-3.3-70B $0.41, MiniMax-M3 $0.11, others $0.01. Total $54.89.</desc>
+<style>.bg{fill:#fcfcfb}.p{fill:#0b0b0b}.s{fill:#52514e}.m{fill:#8a8984}.bar{fill:#2a78d6}.grid{stroke:#e8e7e3}.tile{fill:#f3f2ef}@media (prefers-color-scheme: dark){.bg{fill:#1a1a19}.p{fill:#f0efec}.s{fill:#c3c2b7}.m{fill:#8f8e86}.bar{fill:#3987e5}.grid{stroke:#2e2e2c}.tile{fill:#242423}}</style>
+<rect class="bg" width="760" height="424" rx="8"/>
+<text x="24" y="34" class="p" font-size="17" font-weight="600">Where the Telnyx challenge credit went</text>
+<rect class="tile" x="24.0" y="50" width="169.0" height="64" rx="6"/>
+<text x="36.0" y="80" class="p" font-size="22" font-weight="600">$54.89</text>
+<text x="36.0" y="102" class="s" font-size="12">total inference cost</text>
+<rect class="tile" x="205.0" y="50" width="169.0" height="64" rx="6"/>
+<text x="217.0" y="80" class="p" font-size="22" font-weight="600">92%</text>
+<text x="217.0" y="102" class="s" font-size="12">on Kimi-K3.1-Pro</text>
+<rect class="tile" x="386.0" y="50" width="169.0" height="64" rx="6"/>
+<text x="398.0" y="80" class="p" font-size="22" font-weight="600">7,118</text>
+<text x="398.0" y="102" class="s" font-size="12">model calls</text>
+<rect class="tile" x="567.0" y="50" width="169.0" height="64" rx="6"/>
+<text x="579.0" y="80" class="p" font-size="22" font-weight="600">−$0.28</text>
+<text x="579.0" y="102" class="s" font-size="12">balance now</text>
+<text x="24" y="138" class="s" font-size="13">Inference cost by model, USD</text>
+<text x="24" y="165" class="p" font-size="13">Kimi-K3.1-Pro</text>
+<text x="24" y="179" class="m" font-size="11">OpenCode coding + correctness judge</text>
+<path d="M264,154 H581.0 Q585.0,154 585.0,158 V168 Q585.0,172 581.0,172 H264 Z" class="bar"/>
+<text x="593.0" y="168" class="p" font-size="13" font-weight="600">$50.68</text>
+<text x="647.0" y="168" class="m" font-size="11">1,588 calls</text>
+<text x="24" y="199" class="p" font-size="13">gpt-5.4-mini</text>
+<text x="24" y="213" class="m" font-size="11">the assistant&#x27;s own replies</text>
+<path d="M264,188 H276.9114048934491 Q280.9114048934491,188 280.9114048934491,192 V202 Q280.9114048934491,206 276.9114048934491,206 H264 Z" class="bar"/>
+<text x="288.9" y="202" class="p" font-size="13" font-weight="600">$2.67</text>
+<text x="342.9" y="202" class="m" font-size="11">2,535 calls</text>
+<text x="24" y="233" class="p" font-size="13">GLM-5.3</text>
+<text x="24" y="247" class="m" font-size="11">simulated eval caller, some fixes</text>
+<path d="M264,222 H266.3338595106551 Q270.3338595106551,222 270.3338595106551,226 V236 Q270.3338595106551,240 266.3338595106551,240 H264 Z" class="bar"/>
+<text x="278.3" y="236" class="p" font-size="13" font-weight="600">$1.00</text>
+<text x="332.3" y="236" class="m" font-size="11">1,247 calls</text>
+<text x="24" y="267" class="p" font-size="13">Llama-3.3-70B</text>
+<text x="24" y="281" class="m" font-size="11">post-call insights</text>
+<path d="M264,256 H264.0 Q266.5968823993686,256 266.5968823993686,258.5968823993686 V271.4031176006314 Q266.5968823993686,274 264.0,274 H264 Z" class="bar"/>
+<text x="274.6" y="270" class="p" font-size="13" font-weight="600">$0.41</text>
+<text x="328.6" y="270" class="m" font-size="11">1,584 calls</text>
+<text x="24" y="301" class="p" font-size="13">MiniMax-M3</text>
+<text x="24" y="315" class="m" font-size="11">naturalness judge</text>
+<path d="M264,290 H264 Q266,290 266,292 V306 Q266,308 264,308 H264 Z" class="bar"/>
+<text x="274.0" y="304" class="p" font-size="13" font-weight="600">$0.11</text>
+<text x="328.0" y="304" class="m" font-size="11">136 calls</text>
+<text x="24" y="335" class="p" font-size="13">Other (5 models)</text>
+<text x="24" y="349" class="m" font-size="11">one-off model checks</text>
+<path d="M264,324 H264 Q266,324 266,326 V340 Q266,342 264,342 H264 Z" class="bar"/>
+<text x="274.0" y="338" class="p" font-size="13" font-weight="600">$0.01</text>
+<text x="328.0" y="338" class="m" font-size="11">28 calls</text>
+<text x="24" y="378" class="s" font-size="12">By day: 30 Nov $41.58 (main build) · 1 Dec $13.31 (fixes and eval runs). Voice minutes $0.40; text-to-speech free.</text>
+<text x="24" y="398" class="m" font-size="11">Source: Telnyx usage reports API, product inference, 25 Nov to 1 Dec 2026.</text>
+</svg>

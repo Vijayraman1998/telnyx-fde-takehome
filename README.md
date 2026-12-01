@@ -9,7 +9,7 @@ language, or cannot be understood, Priya logs the call and closes it politely.
 
 | | |
 |---|---|
-| Phone number | _to be added after the voice smoke test_ |
+| Phone number | Not attached yet: the account's challenge credit ran out before the number could be bought (see [Cost](#cost-where-the-credit-went)) |
 | Assistant | `assistant-c0489076-18fe-4b5d-8399-5dfffe6e176a` |
 | Edge function | `https://vguard-service-5b4caf94-e.telnyxcompute.com` (`/health` returns `{"ok":true}`) |
 | Sample transcripts | [`evals/sample-run/`](evals/sample-run/) |
@@ -107,7 +107,7 @@ Any other number is treated as a new caller.
 4. **What happened on this call?** `GET /spike/debug?conv=<conversation id>` returns the redacted requests and
    responses for one conversation, in order. It needs the `x-debug-token` secret. Phone numbers keep only their last
    four digits.
-5. **Did behaviour regress?** `npx tsx evals/run-all.ts` replays all 17 scenarios against the live assistant over the
+5. **Did behaviour regress?** `npx tsx evals/run-all.ts` replays all 18 scenarios against the live assistant over the
    chat API, with a simulated caller. A correctness judge (Kimi-K3.1-Pro) checks each transcript against the
    scenario's rules, and a naturalness judge (MiniMax) scores how it sounds.
 
@@ -116,7 +116,7 @@ Any other number is treated as a new caller.
 Each scenario in `evals/scenarios/` defines a caller persona, the facts the caller knows, and the tool calls and
 wording that must happen. `evals/run-all.ts` resets the demo state, runs every scenario, pairs each assistant turn
 with the server captures, and writes a report plus one timeline per scenario. The latest curated run is in
-[`evals/sample-run/`](evals/sample-run/). It passes 11 of 17 scenarios on strict correctness, and its README
+[`evals/sample-run/`](evals/sample-run/). It was recorded on 1 Dec before tasks 27 to 33 and before the eighteenth scenario was added. It passes 11 of 17 scenarios on strict correctness, and its README
 explains each failure honestly, including one real defect: the model can invent a pincode the caller never gave.
 
 ## Setup and deploy
@@ -140,13 +140,49 @@ Use `--dry-run` to only generate `assistant/assistant.json`.
 ## How this was built
 
 The product code under `edge/`, `scripts/` and `evals/` was written by OpenCode with Telnyx-hosted models, mostly
-Kimi-K3.1-Pro, with GLM-5.3 for some fixes. Each change started from a written task prompt; all 32 (tasks 1 to 31, plus a follow-up 1b) are in
+Kimi-K3.1-Pro, with GLM-5.3 for some fixes. Each change started from a written task prompt; all 34 (tasks 1 to 33, plus a follow-up 1b) are in
 `docs/opencode-prompts/`. `docs/opencode-log.md` records what each run did and what was accepted.
 
 Claude (Anthropic) worked as architect and reviewer:
 - wrote those task prompts, the assistant prompts in `assistant/prompts.md`, the eval scenarios and these docs;
 - reviewed each diff and ran the evals;
 - made the commits, which is why they carry a Claude co-author line.
+
+## Cost: where the credit went
+
+The challenge credit was used up on 1 Dec 2026; the account balance is now -$0.28. These figures come from the Telnyx
+usage reports API (`GET /v2/usage_reports`, product `inference`, record type `inference`, 25 Nov to 1 Dec 2026).
+
+![Telnyx Inference cost by model](docs/cost/cost-dashboard.svg)
+
+An interactive version with hover details and a table view is in
+[`docs/cost/cost-dashboard.html`](docs/cost/cost-dashboard.html) (download and open it in a browser).
+
+| Model | Cost (USD) | Calls | Completion tokens | Used for |
+|---|---:|---:|---:|---|
+| moonshotai/Kimi-K3.1-Pro | **50.68** (92%) | 1,588 | 1,448,869 | OpenCode writing the code (33 tasks and their resumes) and the eval correctness judge |
+| openai/gpt-5.4-mini | 2.67 | 2,535 | 148,431 | The assistant's replies in chat evals and test calls |
+| zai-org/GLM-5.3 | 1.00 | 1,247 | 202,343 | The simulated caller in the evals, and some OpenCode fixes |
+| meta-llama/Llama-3.3-70B-Instruct | 0.41 | 1,584 | 154,451 | Post-call insights that Telnyx runs after every conversation |
+| MiniMaxAI/MiniMax-M3-MXFP8 | 0.11 | 136 | 80,594 | The eval naturalness judge |
+| Other models (single tests) | 0.01 | 28 | 9,535 | One-off checks while choosing models |
+| **Total inference** | **54.89** | **7,118** | **2,044,223** | |
+
+| Day | Inference cost (USD) | Calls |
+|---|---:|---:|
+| 30 Nov 2026 (main build) | 41.58 | 4,038 |
+| 1 Dec 2026 (fixes and eval runs) | 13.31 | 3,079 |
+
+Outside inference, AI voice assistant minutes cost $0.40 (398 seconds) and text-to-speech was free.
+
+**Why so much:** Kimi-K3.1-Pro is Telnyx's strongest coding model, and every OpenCode run sends the codebase context
+back and forth, with resumes repeating it. I chose it so each task would land in one run. The usage report cannot split
+Kimi between OpenCode and the judge, because both used the same key and the same `chat-completions-api` use case. The
+judge makes about one call per scenario per run, so OpenCode is most of it.
+
+**What I would change:** run routine OpenCode fixes and the correctness judge on GLM-5.3, which is about 20 times
+cheaper per token, and turn off post-call insights for eval traffic. A full 18-scenario eval would then cost about
+$1 to $2.
 
 ## Repository layout
 
