@@ -11,7 +11,7 @@ function progressWithProduct(
   return {
     ...emptyProgress(NOW),
     caller: "known",
-    first_name: "Priya",
+    first_name: "Kavya",
     current_request: "complaint",
     product: {
       product_type: "fan",
@@ -27,8 +27,8 @@ test("caller profile and pincode outcomes route to the v4 conversation steps", (
   const initial = emptyProgress(NOW);
   assert.deepEqual(nextStep(initial, "get_caller_profile", {
     result: "known",
-    next: "Greet Priya and ask how you can help.",
-  }), { next_step: "ask_need", next: "Greet Priya and ask how you can help." });
+    next: "Greet Kavya and ask how you can help.",
+  }), { next_step: "ask_need", next: "Greet Kavya and ask how you can help." });
   assert.equal(nextStep(initial, "get_caller_profile", { result: "new" }).next_step, "identify_caller");
   assert.equal(nextStep(initial, "get_caller_profile", { result: "error" }).next_step, "identify_caller");
 
@@ -190,10 +190,10 @@ test("fallback routing uses purchase channel and WhatsApp instead of removed sch
 test("applyToolResult keeps product, ticket and logged-call progress and clears completed-request purchase details", () => {
   let progress = emptyProgress(NOW);
   const original = progress;
-  progress = applyToolResult(progress, "get_caller_profile", { result: "known", first_name: "Priya" });
+  progress = applyToolResult(progress, "get_caller_profile", { result: "known", first_name: "Kavya" });
   assert.equal(original.caller, "unknown");
   assert.equal(progress.caller, "known");
-  assert.equal(progress.first_name, "Priya");
+  assert.equal(progress.first_name, "Kavya");
 
   progress = applyToolResult(progress, "lookup_product", {
     product_route: "safety_expired",

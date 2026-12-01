@@ -27,7 +27,7 @@ function complaintRun(): RunLog {
       id: "complaint-registered-fan",
       intent: "complaint",
       caller_phone: "+919800000001",
-      persona: "Priya",
+      persona: "Kavya",
       goal: "Register a complaint.",
       facts_caller_knows: {},
       expect: {
@@ -63,7 +63,7 @@ function complaintRun(): RunLog {
       { ...complaintResultMessage },
       {
         role: "assistant",
-        text: "Your complaint is registered, Priya. Your ticket number is V G, two four three, one three three. There will be no charges, as the product is under warranty.\n\nIs there anything else I can help with?",
+        text: "Your complaint is registered, Kavya. Your ticket number is V G, two four three, one three three. There will be no charges, as the product is under warranty.\n\nIs there anything else I can help with?",
       },
     ],
     turns: [],
@@ -192,7 +192,7 @@ test("a capture-warning run log retains messages, turns, and failed capture API 
 
   const markdown = renderRunMarkdown(run);
   assert.match(markdown, /- Capture warning: HTTP 500 Internal Server Error/);
-  assert.match(markdown, /Your complaint is registered, Priya\./);
+  assert.match(markdown, /Your complaint is registered, Kavya\./);
   assert.match(markdown, /### Turn 1/);
   assert.match(markdown, /### API call 1: GET/);
   assert.ok(markdown.includes(`conv=${run.conversation_id}&n=300`));

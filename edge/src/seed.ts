@@ -141,7 +141,7 @@ export interface Customer {
 
 export const CUSTOMERS: Record<string, Customer> = {
   "+919800000001": {
-    first_name: "Priya",
+    first_name: "Kavya",
     pincode: "560034",
     address_short: "near Forum Mall, Koramangala",
     products: [

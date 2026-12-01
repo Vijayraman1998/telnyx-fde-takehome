@@ -4,6 +4,9 @@ All 17 scenarios ran against the live assistant over the Telnyx chat API, with a
 `report.md` has every check. `timelines/` holds the turn-by-turn record for nine scenarios: each bot reply, the exact
 tool request that reached the edge function, and its response.
 
+This run was recorded before two renames: the assistant was then called Arjun (now Priya), and the mock customer on
++919800000001 was called Priya (now Kavya).
+
 **Strict correctness: 11 of 17 pass.** Naturalness is 3/5 for 15 scenarios and 2/5 for two.
 
 The six failures fall into these groups:

@@ -378,7 +378,7 @@ test("known and new callers receive the v4 profile guidance", async () => {
   const { env } = fakeEnvironment();
   const known = await callTool(env, "get_caller_profile");
   assert.equal(known.result, "known");
-  assert.equal(known.next, "Greet Priya by first name. If the caller has already said what they need, acknowledge it briefly and carry on; otherwise ask how you can help today. For a complaint or an installation, first ask whether it is for the address on file (near Forum Mall, Koramangala).");
+  assert.equal(known.next, "Greet Kavya by first name. If the caller has already said what they need, acknowledge it briefly and carry on; otherwise ask how you can help today. For a complaint or an installation, first ask whether it is for the address on file (near Forum Mall, Koramangala).");
   const fresh = await callTool(env, "get_caller_profile", {}, "+919800000002");
   assert.equal(fresh.result, "new");
   assert.deepEqual(fresh.products_on_file, []);

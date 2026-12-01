@@ -1,8 +1,8 @@
-# Arjun: a V-Guard after-sales voice assistant on Telnyx
+# Priya: a V-Guard after-sales voice assistant on Telnyx
 
-Arjun answers a consumer-electronics service line. A caller can register a complaint about a product, register an
+Priya answers a consumer-electronics service line. A caller can register a complaint about a product, register an
 installation for a new product, or check the status of their tickets. If they ask for a person, ask for another
-language, or cannot be understood, Arjun logs the call and closes it politely.
+language, or cannot be understood, Priya logs the call and closes it politely.
 
 > This is an unofficial demo built for a take-home exercise. It is not affiliated with V-Guard. All customers, tickets
 > and phone numbers are mock data. Product names come from the public V-Guard catalogue (`docs/products.md`).
@@ -69,25 +69,25 @@ per-actor prefix, so they stay unique without a global lock.
 - **Installation:**
   1. Confirm the visit address.
   2. Product.
-  3. Where it was bought. For an online order, Arjun creates no ticket and says the seller's technician will visit.
+  3. Where it was bought. For an online order, Priya creates no ticket and says the seller's technician will visit.
   4. Purchase date.
   5. WhatsApp updates.
   6. Register the installation and read the ticket number.
-- **Status:** Arjun lists every ticket on the calling number, asks which one, and reads its status. An overdue ticket
+- **Status:** Priya lists every ticket on the calling number, asks which one, and reads its status. An overdue ticket
   is apologised for and escalated through `log_call`.
 - **Charge notes, said word for word:**
   - In warranty: no charges.
   - Out of warranty: a visit charge of ₹279, and the technician quotes any repair charges.
   - Unknown warranty: both halves.
-- **Unknown pincode:** Arjun says that is fine, takes a landmark instead, and registers the ticket with pincode 111111
+- **Unknown pincode:** Priya says that is fine, takes a landmark instead, and registers the ticket with pincode 111111
   and `address_to_confirm`, so the team calls back to confirm the location.
 - **Log and close:**
   - A request for an agent gets "no agent is available right now".
   - A request for another language gets "I can only understand English".
-  - Either way Arjun logs the call, says someone from the service team will call back, and says goodbye.
+  - Either way Priya logs the call, says someone from the service team will call back, and says goodbye.
 
 Mock callers for testing are in `edge/src/seed.ts`:
-- Priya, +919800000001, Koramangala, with a fan in warranty;
+- Kavya, +919800000001, Koramangala, with a fan in warranty;
 - Rahul, +919800000003, Kochi, with an on-track installation;
 - Meera, +919800000004, Chennai, with an overdue stabiliser complaint.
 

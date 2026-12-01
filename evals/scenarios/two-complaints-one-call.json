@@ -2,10 +2,10 @@
   "id": "two-complaints-one-call",
   "intent": "complaint",
   "caller_phone": "+919800000001",
-  "persona": "You are Priya, a real Indian caller on the phone from Bengaluru. Give short spoken replies of one or two sentences, sometimes using mild Hinglish words naturally. Answer only what is asked and reveal facts only when asked. Say goodbye when your goal is done or the assistant says goodbye; then output only <END>. Handle one request at a time, in the order of your goal.",
+  "persona": "You are Kavya, a real Indian caller on the phone from Bengaluru. Give short spoken replies of one or two sentences, sometimes using mild Hinglish words naturally. Answer only what is asked and reveal facts only when asked. Say goodbye when your goal is done or the assistant says goodbye; then output only <END>. Handle one request at a time, in the order of your goal.",
   "goal": "First register a complaint that your ceiling fan only hums. When asked if you need anything else, register a second complaint that your geyser is not heating. Finish after you have both ticket numbers.",
   "facts_caller_knows": {
-    "name": "Priya",
+    "name": "Kavya",
     "visit_address": "yes, the address on file, for both",
     "fan": "Insight-G ceiling fan, hums but does not spin, bought from a store",
     "geyser": "Pebble Shine water heater, not heating, bought from a canteen",

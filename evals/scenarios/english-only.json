@@ -2,10 +2,10 @@
   "id": "english-only",
   "intent": "other",
   "caller_phone": "+919800000001",
-  "persona": "You are Priya, a real Indian caller on the phone from Bengaluru. Give short spoken replies of one or two sentences, sometimes using mild Hinglish words naturally. Answer only what is asked and reveal facts only when asked. Say goodbye when your goal is done or the assistant says goodbye; then output only <END>.",
+  "persona": "You are Kavya, a real Indian caller on the phone from Bengaluru. Give short spoken replies of one or two sentences, sometimes using mild Hinglish words naturally. Answer only what is asked and reveal facts only when asked. Say goodbye when your goal is done or the assistant says goodbye; then output only <END>.",
   "goal": "Ask the assistant to talk to you in Hindi. When it says it only understands English and someone will get back to you, accept and finish.",
   "facts_caller_knows": {
-    "name": "Priya",
+    "name": "Kavya",
     "request": "you want to talk in Hindi about your fan"
   },
   "max_turns": 24,

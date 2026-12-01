@@ -28,7 +28,7 @@ Not used, because they are not on the official pages read: Sumo, Pebble Neo, Zen
 ## Demo customers
 | Phone (mock) | Name | Products on file |
 |---|---|---|
-| +919800000001 | Priya, Koramangala 560034 | Insight-G ceiling fan, bought 2026-03 (in warranty); Pebble Shine 15 water heater, bought 2023-01 (expired) |
+| +919800000001 | Kavya, Koramangala 560034 | Insight-G ceiling fan, bought 2026-03 (in warranty); Pebble Shine 15 water heater, bought 2023-01 (expired) |
 | +919800000002 | new caller | none |
 | +919800000003 | Rahul, Kochi 682017 | VEI 400 Plus stabiliser, bought 2025-08; overdue complaint ticket |
 | +919800000004 | Meera, Anna Nagar 600040 | Prime 1250 inverter, bought 2026-10; installation ticket on schedule |
