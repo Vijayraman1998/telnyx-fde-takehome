@@ -378,6 +378,12 @@ export function nextStep(progress: Progress, toolName: string, result: JsonObjec
       ));
 
     case "get_ticket_status":
+      if (result.ticket_result === "not_registered") {
+        return guidance("wrap_up", suppliedInstruction(
+          result,
+          "Tell the caller this phone number is not registered, ask them to call from their registered number, then say goodbye.",
+        ));
+      }
       if (result.ticket_overdue === "true") {
         return guidance("log_and_close", suppliedInstruction(
           result,

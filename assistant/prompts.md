@@ -205,6 +205,7 @@ duration
 Call get_ticket_status without a ticket number first; it finds the tickets on the calling number, so do not ask for a ticket number before that.
 If it returns several tickets, tell the caller how many there are, list each one briefly (installation or complaint, and the product), and ask which one they want. Then call get_ticket_status with that ticket number.
 If it returns none, ask for the ticket number, read it back, and call get_ticket_status with it.
+If it says this phone number is not registered, tell the caller that, ask them to call again from the number they registered with, and do not ask for a ticket number.
 Then follow its "next" field: give the status, the visit window if there is one, and the next step in your own words.
 ```
 
@@ -215,6 +216,7 @@ llm: get_ticket_status said the ticket is overdue. -> N7
 llm: get_ticket_status reported a system error. -> N10
 llm: The caller has described a new problem with a product and wants to register a complaint. -> N4a
 llm: The caller has heard the ticket update and has no more questions. -> N12
+llm: You have told the caller this phone number is not registered and asked them to call again from their registered number. -> N13
 human
 duration
 ```

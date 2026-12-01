@@ -1208,6 +1208,51 @@ test("null and empty optional MCP arguments are treated as missing", async () =>
   assert.equal(status.ticket_result, "found");
 });
 
+test("an unregistered caller with no tickets is told to call from their registered number", async () => {
+  const { env } = fakeEnvironment();
+  const caller = "+919811111111";
+  const next = "Tell the caller that this phone number is not registered with V-Guard service, so there are no tickets to share on this call. Ask them to call again from the phone number they registered with, then say goodbye.";
+  const withoutNumber = await callTool(env, "get_ticket_status", {}, caller);
+
+  assert.equal(withoutNumber.ticket_result, "not_registered");
+  assert.deepEqual(withoutNumber.tickets, []);
+  assert.equal(withoutNumber.ticket_overdue, "false");
+  assert.equal(withoutNumber.next, next);
+  assert.equal(withoutNumber.next_step, "wrap_up");
+
+  const withNumber = await callTool(env, "get_ticket_status", { ticket_number: "VG-000001" }, caller);
+  assert.deepEqual(withNumber, withoutNumber);
+});
+
+test("an unregistered caller who created a complaint can retrieve its status", async () => {
+  const { env } = fakeEnvironment();
+  const caller = "+919811111111";
+  await lookup(env, {
+    product_type: "fan",
+    product: "ceiling fan",
+    problem: "It is humming",
+  }, caller);
+  await callTool(env, "check_pincode", { pincode: "560001", pincode_words: "five six zero zero zero one" }, caller);
+  const created = await callAction(env, "create_complaint", complaintArgs({
+    product: "ceiling fan",
+    problem: "It is humming",
+    area: "M G Road",
+    pincode: "560001",
+    pincode_unknown: null,
+  }), caller);
+  assert.equal(created.complaint_result, "created");
+
+  const status = await callTool(env, "get_ticket_status", {}, caller);
+  assert.equal(status.ticket_result, "found");
+  assert.equal(status.tickets[0].ticket_id, created.ticket_id);
+});
+
+test("a registered caller with no tickets still receives none", async () => {
+  const { env } = fakeEnvironment();
+  const status = await callTool(env, "get_ticket_status", {}, "+919800000001");
+  assert.equal(status.ticket_result, "none");
+});
+
 test("concurrent action retries return one ticket per product and request type", async () => {
   const { env, actor } = fakeEnvironment();
   const caller = "+919800000002";

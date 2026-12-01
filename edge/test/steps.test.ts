@@ -147,6 +147,10 @@ test("ticket and call-log outcomes retain their close and wrap-up routing", () =
   assert.equal(nextStep(initial, "get_ticket_status", { ticket_result: "found" }).next_step, "give_status");
   assert.equal(nextStep(initial, "get_ticket_status", { ticket_result: "several" }).next_step, "give_status");
   assert.equal(nextStep(initial, "get_ticket_status", { ticket_result: "none" }).next_step, "give_status");
+  assert.deepEqual(nextStep(initial, "get_ticket_status", {
+    ticket_result: "not_registered",
+    next: "Call again from the registered number, then say goodbye.",
+  }), { next_step: "wrap_up", next: "Call again from the registered number, then say goodbye." });
   const overdue = nextStep(initial, "get_ticket_status", {
     ticket_result: "found",
     ticket_overdue: "true",

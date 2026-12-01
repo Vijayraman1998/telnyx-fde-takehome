@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { Ticket } from "../seed";
 import { ticketSpoken, visitSpoken } from "../spoken";
-import { desk, retryState, SYSTEM_ERROR_NEXT, type JsonObject } from "./common";
+import { customerFor, desk, retryState, SYSTEM_ERROR_NEXT, type JsonObject } from "./common";
 import type { ToolContext } from "./types";
 
 export const ticketStatusSchema = z.object({ ticket_number: z.string().min(1).optional() }).strict();
@@ -39,6 +39,14 @@ function normaliseTicketNumber(value: string): string {
 
 export async function getTicketStatus(args: Args, context: ToolContext): Promise<JsonObject> {
   const owned = await retryState(() => desk(context.env).tickets(context.meta.caller ?? ""));
+  if (!customerFor(context.meta.caller) && owned.length === 0) {
+    return {
+      ticket_result: "not_registered",
+      tickets: [],
+      ticket_overdue: "false",
+      next: "Tell the caller that this phone number is not registered with V-Guard service, so there are no tickets to share on this call. Ask them to call again from the phone number they registered with, then say goodbye.",
+    };
+  }
   let tickets = owned;
   let requested = false;
   if (args.ticket_number) {
