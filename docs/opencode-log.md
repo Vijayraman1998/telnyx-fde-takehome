@@ -43,3 +43,51 @@ All with `telnyx/moonshotai/Kimi-K3.1-Pro` unless noted. Prompts in `docs/openco
   `docs/products.md` (checked on vguard.in).
 - Pattern seen all day: OpenCode runs often end mid-task (exit 0, no edits). Workaround: `opencode run --session <id>`
   resume loop until a file check passes.
+
+## 30 Nov 2026: Tasks 5-7 (server-controlled steps, action tools, English only)
+All with `telnyx/moonshotai/Kimi-K3.1-Pro`. Prompts in `docs/opencode-prompts/task5..7-*.md`.
+- Task 5 (step control): every tool result gained a `next` field and a server-side `next_step`. Writes moved off MCP
+  onto webhook action tools, and MCP kept only reads. It took one long run with two resumes and was accepted after
+  review (commit 54c70b0).
+- Task 6 (push-assistant creates and attaches the webhook tools): one run, accepted.
+- Task 7 (English only; no live agents, so log and close; conversation-id fallback; message pagination): accepted in
+  ac68e8c.
+
+## 30 Nov 2026: Tasks 8-15 (address, status list, duplicates, actions on every step)
+All with Kimi-K3.1-Pro, run through a resume loop (`opencode run --continue` until the listed checks pass).
+- Task 8 (SMS line after a ticket) and task 9 (ask where the visit is before slots): one run each. Both were later
+  removed by the v4 flows in task 16.
+- Tasks 10-12, in one prompt (visit address on tickets, status lists all tickets, no duplicate installations, action
+  tools on every step with server guards): one run and two resumes (42d043d). The Telnyx platform cannot scope MCP
+  tools to a step, so ordering is enforced in `edge/src/run.ts` instead.
+- Task 13 (review fixes: per-product tickets in one call, required install pincode, route by current request, eval
+  reset, `--dry-run` no longer overwrites `deployed.json`): Kimi wrote the change, and one GLM-5.3 resume fixed a failing
+  test (fe515d5).
+- Task 14 (caller does not know the pincode): one run (a13f7c9).
+- Task 15 (fixed visit charge, stricter arguments): the run read the code and stopped without editing. Task 16 replaced
+  it, so it was not retried.
+
+## 1 Dec 2026: Tasks 16-23 (v4 flows and run fixes)
+All with Kimi-K3.1-Pro. From task 21 on, each run went through a watchdog wrapper. The wrapper kills and restarts any
+run that shows no model output and no file change for 240 s, after a stale `index.lock` in OpenCode's snapshot folder
+hung two runs.
+- Task 16 (v4 flows: address first, purchase place, WhatsApp, no read-back, `register_installation`, `log_call`, 279
+  charge note, 111111 for an unknown pincode): one run and one resume (2d04ebe).
+- Task 17 (fixes from the v4 compliance review: name-only new caller, per-request purchase answers, online orders go
+  through the tool, typed call logs, no invented visit windows, dead slot code removed, compliance tests): one run
+  (4946e75).
+- Tasks 18-22 (fixes found in the eval runs `evals/runs/20261201-*`):
+  - 18: duplicate is checked before online, plus guards against the wrong tool and an overdue escalation logged
+    without a status check.
+  - 19: missing details are not system errors.
+  - 20: an overdue ticket must call `log_call`.
+  - 21: a new address needs its own pincode.
+  - 22: the charge notes are said word for word.
+
+  Each took one run. In task 21 the completion check grepped the wrong folder, so the resume loop kept going after the
+  work was already done. It was stopped once the listed checks were confirmed by hand.
+- Task 23 (other-language wording, KV idempotency for webhook retries, admin and debug tokens moved to secrets, wider
+  phone redaction): see the entry below once the run finishes.
+
+Each task was reviewed by Claude against its prompt before commit. A change was accepted only when the prompt's own
+checks passed (`tsc`, `node:test` in `edge/` and `evals/`, and the push-assistant dry run).

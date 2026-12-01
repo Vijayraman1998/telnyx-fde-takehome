@@ -1,6 +1,10 @@
 # V-Guard Service Line — design (draft for approval)
 
-Status: DRAFT, 27 Nov 2026. Nothing is built until this is approved.
+> **Historical document.** This is the original 27 Nov 2026 design, kept for the record. The build has moved on
+> (no slots, SMS, read-back or live agents; one ServiceDesk actor; `register_installation` and `log_call`). The current
+> system is described in the root [README](../README.md).
+
+Status: DRAFT, 27 Nov 2026.
 
 ## 1. What and why
 

@@ -1,0 +1,172 @@
+# Arjun: a V-Guard after-sales voice assistant on Telnyx
+
+Arjun answers a consumer-electronics service line. A caller can register a complaint about a product, register an
+installation for a new product, or check the status of their tickets. If they ask for a person, ask for another
+language, or cannot be understood, Arjun logs the call and closes it politely.
+
+> This is an unofficial demo built for a take-home exercise. It is not affiliated with V-Guard. All customers, tickets
+> and phone numbers are mock data. Product names come from the public V-Guard catalogue (`docs/products.md`).
+
+| | |
+|---|---|
+| Phone number | _to be added after the voice smoke test_ |
+| Assistant | `assistant-c0489076-18fe-4b5d-8399-5dfffe6e176a` |
+| Edge function | `https://vguard-service-5b4caf94-e.telnyxcompute.com` (`/health` returns `{"ok":true}`) |
+| Sample transcripts | [`evals/sample-run/`](evals/sample-run/) |
+
+## Architecture
+
+```mermaid
+flowchart LR
+  caller((Caller)) -->|phone call| asst[Telnyx AI Assistant<br/>Conversation Workflow<br/>12 nodes]
+  asst -->|call start| dv[/POST /dv<br/>dynamic variables/]
+  asst -->|read tools| mcp[/POST /mcp<br/>MCP server/]
+  asst -->|action tools| act[/POST /actions/*<br/>webhooks/]
+  subgraph edge[Telnyx Edge Compute: vguard-service]
+    dv
+    mcp --> run[guarded tool runner]
+    act --> idem{KV<br/>idempotency}
+    idem --> run
+    run --> desk[(ServiceDesk Actor<br/>tickets, call logs,<br/>per-call progress)]
+  end
+```
+
+Everything server-side is one Edge Compute function (`edge/`), shipped with `telnyx-edge ship`.
+
+| Piece | What it does | Where |
+|---|---|---|
+| Conversation Workflow | 11 prompt nodes and 1 speak node. Expression edges route on dynamic variables such as `is_registered`, and LLM edges route on the caller's intent. | `assistant/prompts.md` (source), `assistant/assistant.json` (generated) |
+| Dynamic variables webhook | Runs at call start and returns the caller's first name, products on file, address and pincode from the calling number. Routing uses `is_registered`. | `edge/src/dv.ts` |
+| MCP server | Four read tools: `get_caller_profile`, `check_pincode`, `lookup_product`, `get_ticket_status`. | `edge/src/mcp.ts`, `edge/src/tools/` |
+| Webhook action tools | Three write tools: `create_complaint`, `register_installation`, `log_call`. Their schemas use enums for `product_type`, `purchase_channel` and `reason_type`. | `edge/src/tools/`, `assistant/tools.json` |
+| Actor | `ServiceDesk` owns tickets, call logs and per-conversation progress. Every ticket creation is a read-modify-write that checks for duplicates first. | `edge/src/desk.ts` |
+| KV | Idempotency cache for the action webhooks. A retried webhook returns the stored result instead of creating a second ticket or log. Entries expire after 15 minutes. | `edge/src/run.ts` |
+
+### Why the server, not the prompt, decides the order
+
+Every tool result carries a `next` field that tells the model what to say or ask next. The runner (`edge/src/run.ts`)
+also refuses out-of-order writes. For example, it returns `missing_details` when a new address arrives with the pincode
+on file. It returns `duplicate` for a second installation of the same product. It turns away a complaint routed to the
+installation tool, and it won't log an overdue escalation before the status was read. Prompts stay short and
+caller-facing, and the rules that must never break live in tested code.
+
+### Why one Actor instance
+
+Ticket numbers and duplicate checks need one consistent view, so the demo uses a single `ServiceDesk` instance
+(`idFromName("desk")`). At demo scale this is simple and correct. In production I would key the actor by calling
+number (`idFromName(phone)`), so each caller's tickets and call logs live in their own actor. Ticket numbers would get a
+per-actor prefix, so they stay unique without a global lock.
+
+## Call flows
+
+- **Complaint:**
+  1. Confirm the visit address (on file, or a new one with its pincode).
+  2. Product and issue.
+  3. Where it was bought (online, store or canteen).
+  4. WhatsApp updates, yes or no.
+  5. Create the ticket.
+  6. Read the ticket number and the charge note, then ask whether there is anything else.
+- **Installation:**
+  1. Confirm the visit address.
+  2. Product.
+  3. Where it was bought. For an online order, Arjun creates no ticket and says the seller's technician will visit.
+  4. Purchase date.
+  5. WhatsApp updates.
+  6. Register the installation and read the ticket number.
+- **Status:** Arjun lists every ticket on the calling number, asks which one, and reads its status. An overdue ticket
+  is apologised for and escalated through `log_call`.
+- **Charge notes, said word for word:**
+  - In warranty: no charges.
+  - Out of warranty: a visit charge of ₹279, and the technician quotes any repair charges.
+  - Unknown warranty: both halves.
+- **Unknown pincode:** Arjun says that is fine, takes a landmark instead, and registers the ticket with pincode 111111
+  and `address_to_confirm`, so the team calls back to confirm the location.
+- **Log and close:**
+  - A request for an agent gets "no agent is available right now".
+  - A request for another language gets "I can only understand English".
+  - Either way Arjun logs the call, says someone from the service team will call back, and says goodbye.
+
+Mock callers for testing are in `edge/src/seed.ts`:
+- Priya, +919800000001, Koramangala, with a fan in warranty;
+- Rahul, +919800000003, Kochi, with an on-track installation;
+- Meera, +919800000004, Chennai, with an overdue stabiliser complaint.
+
+Any other number is treated as a new caller.
+
+## Observability: knowing within a minute that it is broken
+
+1. **Is it up?** Run `curl https://vguard-service-5b4caf94-e.telnyxcompute.com/health`.
+2. **Is it failing?** Run `telnyx-edge logs vguard-service`. Every request writes one JSON line with:
+   - `route`, `tool`, `conv`, `node`;
+   - `caller_hash`, a SHA-256 hash, never the number;
+   - `outcome`, `guard`, `latency_ms`, `status`.
+
+   A burst of `"outcome":"error"` lines, or a `guard` value repeating on one `conv`, is the alarm.
+3. **Is it slow?** `telnyx-edge metrics vguard-service` shows p95 latency. The dynamic-variables webhook has a 1.5 s
+   timeout, so it reads only bundled data and never calls the actor.
+4. **What happened on this call?** `GET /spike/debug?conv=<conversation id>` returns the redacted requests and
+   responses for one conversation, in order. It needs the `x-debug-token` secret. Phone numbers keep only their last
+   four digits.
+5. **Did behaviour regress?** `npx tsx evals/run-all.ts` replays all 17 scenarios against the live assistant over the
+   chat API, with a simulated caller. A correctness judge (Kimi-K3.1-Pro) checks each transcript against the
+   scenario's rules, and a naturalness judge (MiniMax) scores how it sounds.
+
+## Evals
+
+Each scenario in `evals/scenarios/` defines a caller persona, the facts the caller knows, and the tool calls and
+wording that must happen. `evals/run-all.ts` resets the demo state, runs every scenario, pairs each assistant turn
+with the server captures, and writes a report plus one timeline per scenario. The latest curated run is in
+[`evals/sample-run/`](evals/sample-run/).
+
+## Setup and deploy
+
+You need Node 20+, the `telnyx-edge` CLI, and a Telnyx API key in `.env` as `TELNYX_API_KEY` (the file is gitignored).
+
+```sh
+npm install && (cd edge && npm install)
+cd edge && npx tsc --noEmit && npx tsx --test test/*.test.ts && cd ..
+telnyx-edge secrets add ADMIN_TOKEN <random>        # enables POST /admin/reset
+telnyx-edge secrets add DEBUG_TOKEN <random>        # enables GET /spike/debug
+(cd edge && telnyx-edge ship)
+npx tsx scripts/push-assistant.ts                   # creates/updates tools, MCP server and the assistant
+VGUARD_ADMIN_TOKEN=... VGUARD_DEBUG_TOKEN=... npx tsx evals/run-all.ts
+```
+
+`scripts/push-assistant.ts` parses `assistant/prompts.md` and attaches the action tools to every step except the
+greeting and goodbye. It then writes the result to the Telnyx API and records the ids in `assistant/deployed.json`.
+Use `--dry-run` to only generate `assistant/assistant.json`.
+
+## How this was built
+
+The product code under `edge/`, `scripts/` and `evals/` was written by OpenCode with Telnyx-hosted models, mostly
+Kimi-K3.1-Pro, with GLM-5.3 for some fixes. Each change started from a written task prompt; all 23 are in
+`docs/opencode-prompts/`. `docs/opencode-log.md` records what each run did and what was accepted.
+
+Claude (Anthropic) worked as architect and reviewer:
+- wrote those task prompts, the assistant prompts in `assistant/prompts.md`, the eval scenarios and these docs;
+- reviewed each diff and ran the evals;
+- made the commits, which is why they carry a Claude co-author line.
+
+## Repository layout
+
+| Path | Contents |
+|---|---|
+| `assistant/` | Prompt source, generated assistant JSON, tool definitions, deployed ids |
+| `edge/` | Edge Compute function: router, MCP, webhooks, DV, actor, tools, tests |
+| `scripts/push-assistant.ts` | Deploys tools and the assistant from `assistant/prompts.md` |
+| `evals/` | Scenario runner, judges, scenarios, sample run |
+| `docs/` | Task prompts, OpenCode log, product catalogue, spike results; `design.md` is the original design and is historical |
+
+## Known limits
+
+- English only, by design. A caller who asks for another language is logged for a call-back.
+- Chat-based evals process edges after the reply, while voice processes them within the turn. The voice smoke test
+  covers the main flows, but some routing can still differ between the two.
+- The simulated caller sometimes ends a scenario at the first turn; the runner flags that as a caller error, not an
+  assistant failure.
+- MCP and webhook endpoints are unauthenticated apart from the admin and debug routes. For production, I'd add a shared
+  secret header on the Telnyx tool definitions.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
