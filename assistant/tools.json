@@ -130,6 +130,10 @@
             ],
             "description": "exactly what the caller said when asked where they bought it; never assume online"
           },
+          "purchase_place_words": {
+            "type": "string",
+            "description": "The caller's own words when asked where they bought it, for example 'from Amazon' or 'the Reliance Digital shop'. Ask the caller; never fill this in yourself."
+          },
           "purchase_date": {
             "type": "string",
             "description": "required for store or canteen purchases: when the caller said they bought it, as YYYY-MM-DD or YYYY-MM, or their words if only rough"
@@ -155,7 +159,8 @@
         "required": [
           "product_type",
           "product",
-          "purchase_channel"
+          "purchase_channel",
+          "purchase_place_words"
         ],
         "additionalProperties": false
       },
