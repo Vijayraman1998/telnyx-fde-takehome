@@ -12,3 +12,11 @@ id = "8e5c7c7b-154f-463c-afc0-fa914da7e7ca"
 [edge_compute]
 func_id = "5b4caf94-e222-44b8-8b83-bb2b8a1bd152"
 func_name = "vguard-service"
+
+[[secrets]]
+binding = "ADMIN_TOKEN"
+name = "ADMIN_TOKEN"
+
+[[secrets]]
+binding = "DEBUG_TOKEN"
+name = "DEBUG_TOKEN"
