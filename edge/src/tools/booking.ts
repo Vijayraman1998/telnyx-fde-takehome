@@ -15,6 +15,7 @@ import {
   type JsonObject,
   type ValidationIssue,
 } from "./common";
+import { pincodeUnknownWordsGuard } from "./pincodeUnknown";
 import type { ToolContext } from "./types";
 
 export const installationSchema = z.object({
@@ -28,6 +29,7 @@ export const installationSchema = z.object({
   area: z.string().min(1).optional(),
   pincode: z.string().regex(/^\d{6}$/).optional(),
   pincode_unknown: z.boolean().optional(),
+  pincode_unknown_words: z.string().optional(),
 }).strict()
   .refine((args) => args.purchase_channel === "online" || args.purchase_date !== undefined, {
     message: "purchase_date is required for store and canteen purchases",
@@ -108,6 +110,12 @@ export async function registerInstallation(args: Args, context: ToolContext): Pr
   const purchasePlaceWordsError = purchasePlaceWordsGuard(args);
   if (purchasePlaceWordsError) return purchasePlaceWordsError;
 
+  const customer = customerFor(context.meta.caller);
+  if (args.purchase_channel !== "online" && !areaMatchesOnFile(args.area ?? "", customer)) {
+    const pincodeUnknownWordsError = pincodeUnknownWordsGuard(args, "installation_result");
+    if (pincodeUnknownWordsError) return pincodeUnknownWordsError;
+  }
+
   const existing = await retryState(() => desk(context.env).openInstallation(
     context.meta.caller ?? "",
     args.product_type,
@@ -139,7 +147,6 @@ export async function registerInstallation(args: Args, context: ToolContext): Pr
     };
   }
 
-  const customer = customerFor(context.meta.caller);
   const matchedOnFile = findCustomerProduct(args.product, customer);
   const onFile = matchedOnFile?.type === args.product_type ? matchedOnFile : undefined;
   const catalog = findCatalogProduct(args.product_type);

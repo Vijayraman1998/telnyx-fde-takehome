@@ -230,7 +230,7 @@ function missingDetailsStep(progress: Progress, toolName: string, result: JsonOb
   if (first === "product_type" || first === "product" || first === "problem") {
     return toolName === "register_installation" ? "installation_details" : "identify_product";
   }
-  if (first === "area" || first === "pincode" || first === "pincode_unknown") {
+  if (first === "area" || first === "pincode" || first === "pincode_unknown" || first === "pincode_unknown_words") {
     if (toolName === "register_installation" || progress.current_request === "installation") {
       return "installation_details";
     }

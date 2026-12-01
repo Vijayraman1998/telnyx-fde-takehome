@@ -111,6 +111,7 @@ test("missing_details routes to the first missing field and never to system clos
     { missing: ["purchase_date"], next_step: "installation_details" },
     { missing: ["area"], next_step: "installation_details" },
     { missing: ["pincode"], next_step: "installation_details" },
+    { missing: ["pincode_unknown_words"], next_step: "installation_details" },
     { missing: ["product"], next_step: "installation_details" },
   ] as const;
   for (const item of cases) {
@@ -126,6 +127,10 @@ test("missing_details routes to the first missing field and never to system clos
   assert.equal(nextStep(progressWithProduct(), "create_complaint", {
     complaint_result: "missing_details",
     missing: ["pincode"],
+  }).next_step, "identify_product");
+  assert.equal(nextStep(progressWithProduct(), "create_complaint", {
+    complaint_result: "missing_details",
+    missing: ["pincode_unknown_words"],
   }).next_step, "identify_product");
   assert.equal(nextStep(initial, "lookup_product", {
     product_route: "missing_details",

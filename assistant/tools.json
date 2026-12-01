@@ -63,7 +63,11 @@
           },
           "pincode_unknown": {
             "type": "boolean",
-            "description": "true when the caller said they do not know the pincode of the visit address"
+            "description": "true when the caller said they do not know the pincode of the visit address. Pass the caller's words in pincode_unknown_words."
+          },
+          "pincode_unknown_words": {
+            "type": "string",
+            "description": "required when pincode_unknown is true: the caller's exact words from this call saying they do not know the pincode, for example 'I don't know the pincode'."
           }
         },
         "required": [
@@ -158,7 +162,11 @@
           },
           "pincode_unknown": {
             "type": "boolean",
-            "description": "for store or canteen purchases, true when the caller said they do not know the pincode of the visit address"
+            "description": "for store or canteen purchases, true when the caller said they do not know the pincode of the visit address. Pass the caller's words in pincode_unknown_words."
+          },
+          "pincode_unknown_words": {
+            "type": "string",
+            "description": "required when pincode_unknown is true: the caller's exact words from this call saying they do not know the pincode, for example 'I don't know the pincode'."
           }
         },
         "required": [

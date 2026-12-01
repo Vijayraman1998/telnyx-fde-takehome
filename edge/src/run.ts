@@ -1,6 +1,7 @@
 import { nextStep, type Progress } from "./steps";
 import { TOOLS } from "./tools";
 import { purchasePlaceWordsGuard } from "./tools/booking";
+import { pincodeUnknownWordsGuard } from "./tools/pincodeUnknown";
 import {
   areaMatchesOnFile,
   asObject,
@@ -111,6 +112,10 @@ function complaintGuard(args: JsonObject, progress: Progress, caller: string | n
     const purchasePlaceWordsError = purchasePlaceWordsGuard(args, "complaint_result");
     if (purchasePlaceWordsError) return purchasePlaceWordsError;
   }
+  if (!(typeof args.area === "string" && areaMatchesOnFile(args.area, customerFor(caller)))) {
+    const pincodeUnknownWordsError = pincodeUnknownWordsGuard(args, "complaint_result");
+    if (pincodeUnknownWordsError) return pincodeUnknownWordsError;
+  }
   if (!progress.product || progress.product.product_type !== args.product_type) {
     return { complaint_result: "blocked", reason: "product_lookup_required" };
   }
@@ -125,7 +130,14 @@ function actionPrerequisite(
 ): JsonObject | null {
   if (name === "create_complaint") return complaintGuard(args, progress, caller);
   if (name === "register_installation") {
-    return purchasePlaceWordsGuard(args) ?? pincodeGuard(args, progress, caller, "installation_result");
+    const purchasePlaceWordsError = purchasePlaceWordsGuard(args);
+    if (purchasePlaceWordsError) return purchasePlaceWordsError;
+    if (args.purchase_channel !== "online" &&
+        !(typeof args.area === "string" && areaMatchesOnFile(args.area, customerFor(caller)))) {
+      const pincodeUnknownWordsError = pincodeUnknownWordsGuard(args, "installation_result");
+      if (pincodeUnknownWordsError) return pincodeUnknownWordsError;
+    }
+    return pincodeGuard(args, progress, caller, "installation_result");
   }
   if (name === "log_call" && args.reason_type === "overdue_ticket" && !progress.ticket_overdue) {
     return {

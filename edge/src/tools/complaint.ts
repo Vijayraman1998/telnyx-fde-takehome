@@ -2,6 +2,7 @@ import { z } from "zod";
 import { PRODUCT_TYPES, PURCHASE_CHANNELS } from "../seed";
 import { ticketSpoken } from "../spoken";
 import { purchasePlaceWordsGuard } from "./booking";
+import { pincodeUnknownWordsGuard } from "./pincodeUnknown";
 import {
   areaMatchesOnFile,
   chargeNoteSpoken,
@@ -31,6 +32,7 @@ export const complaintSchema = z.object({
   area: z.string().min(1),
   pincode: z.string().regex(/^\d{6}$/).optional(),
   pincode_unknown: z.boolean().optional(),
+  pincode_unknown_words: z.string().optional(),
 }).strict().refine((args) => args.purchase_channel === undefined || args.purchase_place_words !== undefined, {
   message: "purchase_place_words is required when purchase_channel is given",
   path: ["purchase_place_words"],
@@ -67,6 +69,11 @@ export async function createComplaint(args: Args, context: ToolContext): Promise
   if (purchasePlaceWordsError) return purchasePlaceWordsError;
 
   const customer = customerFor(context.meta.caller);
+  if (!areaMatchesOnFile(args.area, customer)) {
+    const pincodeUnknownWordsError = pincodeUnknownWordsGuard(args, "complaint_result");
+    if (pincodeUnknownWordsError) return pincodeUnknownWordsError;
+  }
+
   const matchedOnFile = findCustomerProduct(args.product, customer);
   const onFile = matchedOnFile?.type === args.product_type ? matchedOnFile : undefined;
   const catalog = findCatalogProduct(args.product_type);

@@ -62,7 +62,11 @@ const pincode: BodyParameter = {
 };
 const pincodeUnknown: BodyParameter = {
   type: "boolean",
-  description: "true when the caller said they do not know the pincode of the visit address",
+  description: "true when the caller said they do not know the pincode of the visit address. Pass the caller's words in pincode_unknown_words.",
+};
+const pincodeUnknownWords: BodyParameter = {
+  type: "string",
+  description: "required when pincode_unknown is true: the caller's exact words from this call saying they do not know the pincode, for example 'I don't know the pincode'.",
 };
 
 const ACTION_TOOL_SPECS: Record<ActionToolName, ActionToolSpec> = {
@@ -78,6 +82,7 @@ const ACTION_TOOL_SPECS: Record<ActionToolName, ActionToolSpec> = {
       area,
       pincode,
       pincode_unknown: pincodeUnknown,
+      pincode_unknown_words: pincodeUnknownWords,
     },
     required: ["product_type", "product", "problem", "purchase_channel", "purchase_place_words", "whatsapp", "area"],
     resultVariable: "complaint_result",
@@ -97,7 +102,8 @@ const ACTION_TOOL_SPECS: Record<ActionToolName, ActionToolSpec> = {
       whatsapp: { ...whatsapp, description: "required for store or canteen purchases: true if the caller said this number has WhatsApp" },
       area: { ...area, description: "required for store or canteen purchases: the visit address or landmark the caller gave, or the address on file if they chose it" },
       pincode: { ...pincode, description: "required for store or canteen purchases unless pincode_unknown is true: six digits the caller said, or the pincode on file if they chose that address; never guess" },
-      pincode_unknown: { ...pincodeUnknown, description: "for store or canteen purchases, true when the caller said they do not know the pincode of the visit address" },
+      pincode_unknown: { ...pincodeUnknown, description: "for store or canteen purchases, true when the caller said they do not know the pincode of the visit address. Pass the caller's words in pincode_unknown_words." },
+      pincode_unknown_words: pincodeUnknownWords,
     },
     required: ["product_type", "product", "purchase_channel", "purchase_place_words"],
     resultVariable: "installation_result",

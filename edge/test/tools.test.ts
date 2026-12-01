@@ -109,6 +109,7 @@ function complaintArgs(overrides: Payload = {}): Payload {
     whatsapp: true,
     area: "near Forum Mall, Koramangala",
     pincode: "560034",
+    pincode_unknown_words: "I don't know the pincode",
     ...overrides,
   };
 }
@@ -123,6 +124,7 @@ function installationArgs(overrides: Payload = {}): Payload {
     whatsapp: true,
     area: "M G Road, near the metro station",
     pincode: "560001",
+    pincode_unknown_words: "I don't know the pincode",
     ...overrides,
   };
 }
@@ -568,7 +570,7 @@ test("expired and unknown warranty complaints return their exact 279-rupee charg
   assert.equal(unknown.charge_note_spoken, "If it is under warranty, there are no charges; if not, there is a visit charge of two hundred and seventy-nine rupees, and the technician will tell you any repair charges.");
 });
 
-test("an unknown complaint pincode becomes 111111 and requires a location-confirmation call", async () => {
+test("an unknown complaint pincode needs the caller's words and requires a location-confirmation call", async () => {
   const { env, actor } = fakeEnvironment();
   const caller = "+919800000002";
   const area = "behind the 100 Feet Road metro station, Indiranagar";
@@ -577,14 +579,27 @@ test("an unknown complaint pincode becomes 111111 and requires a location-confir
     product: "voltage stabiliser",
     problem: "It is sparking",
   }, caller);
-  const created = await callAction(env, "create_complaint", complaintArgs({
+  const args = complaintArgs({
     product_type: "stabiliser",
     product: "voltage stabiliser",
     problem: "It is sparking",
     area,
     pincode: null,
     pincode_unknown: true,
-  }), caller);
+    pincode_unknown_words: "not sure",
+  });
+  const rejected = await callAction(env, "create_complaint", {
+    ...args,
+    pincode_unknown: true,
+    pincode_unknown_words: undefined,
+  }, caller);
+  assert.equal(rejected.complaint_result, "missing_details");
+  assert.deepEqual(rejected.missing, ["pincode_unknown_words"]);
+  assert.equal(rejected.next, "The caller has not said they do not know the pincode. Ask them for the six-digit pincode of the visit address. Only if they say they do not know it, call create_complaint again with pincode_unknown true and their words in pincode_unknown_words.");
+  assert.equal(rejected.next_step, "identify_product");
+  assert.deepEqual(await actor.tickets(caller), []);
+
+  const created = await callAction(env, "create_complaint", args, caller);
 
   assert.equal(created.complaint_result, "created");
   assert.equal(created.priority, "true");
@@ -665,6 +680,7 @@ test("online installation orders accept the caller's own purchase-place words an
     product: "Prime 1250 inverter",
     purchase_channel: "online",
     purchase_place_words: "from Amazon",
+    pincode_unknown: true,
   };
   assert.equal(installationSchema.safeParse(args).success, true);
   const result = await callAction(env, "register_installation", args, caller);
@@ -807,6 +823,38 @@ test("an unknown installation pincode becomes 111111 and adds the confirming cal
   assert.equal(ticket?.status, "Installation registered; the service team will call to schedule the visit; location to be confirmed by phone");
 });
 
+test("register_installation requires the caller's own words for an unknown pincode", async () => {
+  const rejectedNext = "The caller has not said they do not know the pincode. Ask them for the six-digit pincode of the visit address. Only if they say they do not know it, call register_installation again with pincode_unknown true and their words in pincode_unknown_words.";
+  const cases = [
+    { label: "missing", words: undefined, outcome: "missing_details" },
+    { label: "unrelated", words: "Indiranagar, near the metro", outcome: "missing_details" },
+    { label: "English", words: "I don't know the pincode", outcome: "registered" },
+    { label: "Hindi", words: "pata nahi", outcome: "registered" },
+  ] as const;
+
+  for (const item of cases) {
+    const { env, actor } = fakeEnvironment();
+    const caller = "+919800000002";
+    const result = await callAction(env, "register_installation", installationArgs({
+      pincode: null,
+      pincode_unknown: true,
+      pincode_unknown_words: item.words,
+    }), caller);
+    assert.equal(result.installation_result, item.outcome, item.label);
+    if (item.outcome === "missing_details") {
+      assert.deepEqual(result.missing, ["pincode_unknown_words"], item.label);
+      assert.equal(result.next, rejectedNext, item.label);
+      assert.equal(result.next_step, "installation_details", item.label);
+      assert.deepEqual(await actor.tickets(caller), [], item.label);
+    } else {
+      assert.ok(result.ticket_id, item.label);
+      assert.equal(result.address_to_confirm, "true", item.label);
+      const ticket = (await actor.tickets(caller)).find((candidate) => candidate.id === result.ticket_id);
+      assert.equal(ticket?.pincode, "111111", item.label);
+    }
+  }
+});
+
 test("an on-file installation area with pincode_unknown uses the file pincode without confirmation", async () => {
   const { env, actor } = fakeEnvironment();
   const caller = "+919800000001";
@@ -823,6 +871,52 @@ test("an on-file installation area with pincode_unknown uses the file pincode wi
   assert.equal(ticket?.pincode, "560034");
   assert.equal(ticket?.address_to_confirm, undefined);
   assert.doesNotMatch(ticket?.status ?? "", /location to be confirmed/);
+});
+
+test("an on-file visit address ignores pincode_unknown without words", async () => {
+  const caller = "+919800000001";
+  const cases = [
+    {
+      name: "create_complaint",
+      resultField: "complaint_result",
+      outcome: "created",
+      args: complaintArgs({
+        area: "near Forum Mall, Koramangala",
+        pincode: null,
+        pincode_unknown: true,
+        pincode_unknown_words: undefined,
+      }),
+    },
+    {
+      name: "register_installation",
+      resultField: "installation_result",
+      outcome: "registered",
+      args: installationArgs({
+        product_type: "fan",
+        product: "ceiling fan",
+        area: "near Forum Mall, Koramangala",
+        pincode: null,
+        pincode_unknown: true,
+        pincode_unknown_words: undefined,
+      }),
+    },
+  ] as const;
+
+  for (const item of cases) {
+    const { env, actor } = fakeEnvironment();
+    if (item.name === "create_complaint") {
+      await lookup(env, {
+        product_type: "fan",
+        product: "Insight-G ceiling fan",
+        problem: "It only hums and does not spin",
+      }, caller);
+    }
+    const result = await callAction(env, item.name, item.args, caller);
+    assert.equal(result[item.resultField], item.outcome, item.name);
+    assert.equal(result.address_to_confirm, "false", item.name);
+    const ticket = (await actor.tickets(caller)).find((candidate) => candidate.id === result.ticket_id);
+    assert.deepEqual(ticket?.pincode, "560034", item.name);
+  }
 });
 
 test("a new visit area with the file pincode asks for the new pincode and creates nothing", async () => {
