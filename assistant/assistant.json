@@ -344,7 +344,7 @@
         },
         "condition": {
           "type": "llm",
-          "prompt": "The caller has described a new problem or fault with a V-Guard product they own, not an earlier complaint."
+          "prompt": "The caller has described a new problem or fault with a V-Guard product they own, and is not asking about the status of a complaint they already made."
         }
       },
       {
@@ -368,7 +368,7 @@
         },
         "condition": {
           "type": "llm",
-          "prompt": "The caller has asked about an existing complaint, ticket, technician visit or installation request."
+          "prompt": "The caller has asked about the status of an existing complaint, ticket, technician visit or installation request, or has given a ticket number."
         }
       },
       {
@@ -471,6 +471,18 @@
         "start_node_id": "N4a",
         "target": {
           "type": "node",
+          "node_id": "N6"
+        },
+        "condition": {
+          "type": "llm",
+          "prompt": "The caller is asking about the status of a complaint or ticket they already have, not reporting a new problem."
+        }
+      },
+      {
+        "id": "e_N4a_5",
+        "start_node_id": "N4a",
+        "target": {
+          "type": "node",
           "node_id": "N7"
         },
         "condition": {
@@ -479,7 +491,7 @@
         }
       },
       {
-        "id": "e_N4a_5",
+        "id": "e_N4a_6",
         "start_node_id": "N4a",
         "target": {
           "type": "node",
