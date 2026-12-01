@@ -180,9 +180,34 @@ back and forth, with resumes repeating it. I chose it so each task would land in
 Kimi between OpenCode and the judge, because both used the same key and the same `chat-completions-api` use case. The
 judge makes about one call per scenario per run, so OpenCode is most of it.
 
-**What I would change:** run routine OpenCode fixes and the correctness judge on GLM-5.3, which is about 20 times
-cheaper per token, and turn off post-call insights for eval traffic. A full 18-scenario eval would then cost about
-$1 to $2.
+### Which model for which job, next time
+
+Cost per million completion tokens is this project's own figure (cost divided by completion tokens), so it includes
+the prompt tokens each call sent.
+
+| Job | Used here | $/M here | Next time |
+|---|---|---:|---|
+| OpenCode: small, well-specified tasks | Kimi-K3.1-Pro | ≈ 35.0 | **GLM-5.3** (≈ 4.9 here, about 7× cheaper); move up to Kimi only if a run fails |
+| OpenCode: multi-file design changes | Kimi-K3.1-Pro | ≈ 35.0 | **Kimi-K3.1-Pro**, kept for the few tasks that need it |
+| Eval correctness judge | Kimi-K3.1-Pro | ≈ 35.0 | **GLM-5.3**, with Kimi re-judging only the failures |
+| Simulated eval caller | GLM-5.3 | ≈ 4.9 | GLM-5.3 (no change) |
+| Naturalness judge | MiniMax-M3 | ≈ 1.4 | MiniMax-M3 (no change) |
+| The assistant itself | gpt-5.4-mini | ≈ 18.0 | gpt-5.4-mini (no change; fast and reliable at tool calls) |
+| Post-call insights | Llama-3.3-70B | ≈ 2.6 | **Off** for eval traffic; on only for real calls |
+
+### What I learned
+
+1. **Watch the balance, not just the code.** The credit ran out silently. The evals started returning empty model
+   replies and a number order failed before anything said "out of money". Next time I would check `GET /v2/balance`
+   before every long run and stop below a set floor.
+2. **Match the model to the job.** One premium model for everything made up 92% of the bill. Most tasks were small and
+   well specified, so a cheaper model would have handled them, with the premium one kept for the hard ones.
+3. **Resumes repeat the whole context.** Each OpenCode resume re-sends the codebase. Small tasks with a clear check
+   finish in one run and cost less than one big task that needs several resumes.
+4. **Re-run only what changed.** After a fix, the affected scenarios prove it (five for the pincode fix), and the full
+   suite is for the end. Several full runs were spent where a targeted rerun would have done.
+5. **Measure cost per run.** The usage reports API gives cost by model and by day. Reading it after each eval run would
+   have shown the trend on the first day instead of at the end.
 
 ## Repository layout
 

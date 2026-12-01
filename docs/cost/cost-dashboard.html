@@ -95,9 +95,40 @@ td.n, th.n { text-align: right; }
     forth, with resumes repeating it. It was chosen so each of the 33 tasks would land in one run. The usage report
     cannot split Kimi between OpenCode and the eval correctness judge (same key, same use case), but the judge makes
     about one call per scenario per run, so OpenCode is most of it.</p>
-    <p><b>What I would change:</b> run routine fixes and the judge on GLM-5.3 (about 20 times cheaper per token) and turn
-    off post-call insights for eval traffic. A full 18-scenario eval would then cost about $1 to $2. Outside inference,
-    voice minutes cost $0.40 (398 seconds) and text-to-speech was free.</p>
+    <p>Outside inference, voice minutes cost $0.40 (398 seconds) and text-to-speech was free.</p>
+  </div>
+
+  <div class="card">
+    <h2>Which model for which job, next time</h2>
+    <p class="note">Cost per million completion tokens is this project's own figure (cost ÷ completion tokens), so it
+    includes the prompt tokens each call sent.</p>
+    <table>
+      <thead><tr><th>Job</th><th>Used here</th><th class="n">$/M here</th><th>Next time</th></tr></thead>
+      <tbody>
+        <tr><td>OpenCode: small, well-specified tasks (a guard, a test, a field)</td><td>Kimi-K3.1-Pro</td><td class="n">≈ 35.0</td><td><b>GLM-5.3</b> (≈ 4.9 here, about 7× cheaper); move up to Kimi only if a run fails</td></tr>
+        <tr><td>OpenCode: multi-file design changes</td><td>Kimi-K3.1-Pro</td><td class="n">≈ 35.0</td><td><b>Kimi-K3.1-Pro</b>, kept for the few tasks that need it</td></tr>
+        <tr><td>Eval correctness judge</td><td>Kimi-K3.1-Pro</td><td class="n">≈ 35.0</td><td><b>GLM-5.3</b>, with Kimi re-judging only the failures</td></tr>
+        <tr><td>Simulated eval caller</td><td>GLM-5.3</td><td class="n">≈ 4.9</td><td><b>GLM-5.3</b> (no change)</td></tr>
+        <tr><td>Naturalness judge</td><td>MiniMax-M3</td><td class="n">≈ 1.4</td><td><b>MiniMax-M3</b> (no change)</td></tr>
+        <tr><td>The assistant itself</td><td>gpt-5.4-mini</td><td class="n">≈ 18.0</td><td><b>gpt-5.4-mini</b> (no change; fast and reliable at tool calls)</td></tr>
+        <tr><td>Post-call insights</td><td>Llama-3.3-70B</td><td class="n">≈ 2.6</td><td><b>Off</b> for eval traffic; on only for real calls</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="card why">
+    <h2>What I learned</h2>
+    <p><b>1. Watch the balance, not just the code.</b> Credit ran out silently: the evals started returning empty model
+    replies and a number order failed, before anything said "out of money". Next time I would check
+    <code>GET /v2/balance</code> before every long run and stop below a set floor.</p>
+    <p><b>2. Match the model to the job.</b> One premium model for everything made 92% of the bill. Most tasks were small
+    and well specified; a cheaper model would have handled them, with the premium one held back for the hard ones.</p>
+    <p><b>3. Resumes repeat the whole context.</b> Each OpenCode resume re-sends the codebase. Smaller tasks with a clear
+    check finish in one run and cost less than one big task that needs several resumes.</p>
+    <p><b>4. Re-run only what changed.</b> After a fix, the affected scenarios (5 for the pincode fix) prove it; the full
+    suite is for the end. Several full runs were spent where a targeted rerun would have done.</p>
+    <p><b>5. Measure cost per run.</b> The usage reports API gives cost by model and day. Reading it after each eval run
+    would have shown the trend on day one instead of at the end.</p>
   </div>
 </div>
 <div class="tip" id="tip" role="status"></div>
