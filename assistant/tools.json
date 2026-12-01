@@ -44,6 +44,10 @@
             ],
             "description": "exactly what the caller said when asked where they bought it; never assume online"
           },
+          "purchase_place_words": {
+            "type": "string",
+            "description": "The caller's own words when asked where they bought it, for example 'from Amazon' or 'the Reliance Digital shop'. Ask the caller; never fill this in yourself."
+          },
           "whatsapp": {
             "type": "boolean",
             "description": "true if the caller said this number has WhatsApp"
@@ -67,6 +71,7 @@
           "product",
           "problem",
           "purchase_channel",
+          "purchase_place_words",
           "whatsapp",
           "area"
         ],
