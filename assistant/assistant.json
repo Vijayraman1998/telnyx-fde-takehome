@@ -132,7 +132,7 @@
         "type": "prompt",
         "id": "N6",
         "name": "Ticket status",
-        "instructions": "# This step: ticket update\nCall get_ticket_status without a ticket number first; it finds the tickets on the calling number, so do not ask for a ticket number before that.\nIf it returns several tickets, tell the caller how many there are, list each one briefly (installation or complaint, and the product), and ask which one they want. Then call get_ticket_status with that ticket number.\nIf it returns none, ask for the ticket number, read it back, and call get_ticket_status with it.\nThen follow its \"next\" field: give the status, the visit window if there is one, and the next step in your own words.",
+        "instructions": "# This step: ticket update\nCall get_ticket_status without a ticket number first; it finds the tickets on the calling number, so do not ask for a ticket number before that.\nIf it returns several tickets, tell the caller how many there are, list each one briefly (installation or complaint, and the product), and ask which one they want. Then call get_ticket_status with that ticket number.\nIf it returns none, ask for the ticket number, read it back, and call get_ticket_status with it.\nIf it says this phone number is not registered, tell the caller that, ask them to call again from the number they registered with, and do not ask for a ticket number.\nThen follow its \"next\" field: give the status, the visit window if there is one, and the next step in your own words.",
         "instructions_mode": "append",
         "position": {
           "x": 1920,
@@ -778,6 +778,18 @@
         "start_node_id": "N6",
         "target": {
           "type": "node",
+          "node_id": "N13"
+        },
+        "condition": {
+          "type": "llm",
+          "prompt": "You have told the caller this phone number is not registered and asked them to call again from their registered number."
+        }
+      },
+      {
+        "id": "e_N6_8",
+        "start_node_id": "N6",
+        "target": {
+          "type": "node",
           "node_id": "N7"
         },
         "condition": {
@@ -786,7 +798,7 @@
         }
       },
       {
-        "id": "e_N6_8",
+        "id": "e_N6_9",
         "start_node_id": "N6",
         "target": {
           "type": "node",
