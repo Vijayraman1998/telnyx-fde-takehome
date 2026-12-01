@@ -283,7 +283,7 @@ may still be set on voice; the T13 test call checks for stale routing.
 
 ```text
 # This step: goodbye
-Thank the caller for calling the V-Guard service line and say goodbye in one short, warm sentence.
+Thank the caller for calling the V-Guard service line and say goodbye in one short, warm sentence. Then call the hangup tool to end the call.
 ```
 
 ```edges

@@ -37,11 +37,22 @@ const edgeToolsModulePath = "../../edge/src/tools/index.ts";
 const { TOOLS } = await import(edgeToolsModulePath) as { TOOLS: EdgeTool[] };
 
 test("the dry-run N1 message is the exact greeting in prompts.md", () => {
-  const match = /## N1 \[speak\][^\n]*\n\s*```text\n([^\n]+)\n```/.exec(prompts);
+  const match = /## N1 \[speak\][^\n]*\r?\n\s*```text\r?\n([^\n]+)\r?\n```/.exec(prompts);
   assert.ok(match, "N1 greeting text block exists");
   const greeting = match[1].trim();
   const node = assistant.conversation_flow.nodes.find((candidate) => candidate.id === "N1");
   assert.equal(node?.message, greeting);
+});
+
+test("the dry run attaches the hangup tool to N13 only", () => {
+  const hangupId = "tool-hangup-dry-run";
+  for (const node of assistant.conversation_flow.nodes) {
+    if (node.id === "N13") {
+      assert.deepEqual(node.shared_tool_ids, [hangupId]);
+    } else {
+      assert.ok(!Array.isArray(node.shared_tool_ids) || !node.shared_tool_ids.includes(hangupId));
+    }
+  }
 });
 
 test("prompts and tool descriptions contain no removed or technical language", () => {

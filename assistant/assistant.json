@@ -212,12 +212,16 @@
         "type": "prompt",
         "id": "N13",
         "name": "Goodbye",
-        "instructions": "# This step: goodbye\nThank the caller for calling the V-Guard service line and say goodbye in one short, warm sentence.",
+        "instructions": "# This step: goodbye\nThank the caller for calling the V-Guard service line and say goodbye in one short, warm sentence. Then call the hangup tool to end the call.",
         "instructions_mode": "append",
         "position": {
           "x": 3520,
           "y": 240
-        }
+        },
+        "shared_tool_ids": [
+          "tool-c197145f-507c-4aae-81af-e27119417232"
+        ],
+        "tools_mode": "append"
       }
     ],
     "edges": [

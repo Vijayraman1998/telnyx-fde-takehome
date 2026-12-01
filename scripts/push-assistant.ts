@@ -17,7 +17,7 @@ const DRY_RUN_MCP_ID = "__MCP_SERVER_ID__";
 
 const ACTION_TOOL_NAMES = ["create_complaint", "register_installation", "log_call"] as const;
 type ActionToolName = (typeof ACTION_TOOL_NAMES)[number];
-type ToolIds = Record<ActionToolName, string>;
+type ToolIds = Record<ActionToolName | "hangup", string>;
 
 interface BodyParameter {
   type: "string" | "boolean";
@@ -250,6 +250,7 @@ interface ApiResource {
 interface ApiToolResource {
   id: string;
   display_name: string;
+  type: string;
 }
 
 class ReportedApiError extends Error {
@@ -465,12 +466,17 @@ function buildFlow(parsed: ParsedPrompts, toolIds: ToolIds): ParsedFlow {
     }
 
     const position = positionFor(raw.id, index);
-    const actionFields = raw.nodeKind === "prompt" && raw.id !== "N13"
-      ? {
-          shared_tool_ids: ACTION_TOOL_NAMES.map((name) => toolIds[name]),
-          tools_mode: "append" as const,
-        }
-      : {};
+    const actionFields = raw.nodeKind !== "prompt"
+      ? {}
+      : raw.id === "N13"
+        ? {
+            shared_tool_ids: [toolIds.hangup],
+            tools_mode: "append" as const,
+          }
+        : {
+            shared_tool_ids: ACTION_TOOL_NAMES.map((name) => toolIds[name]),
+            tools_mode: "append" as const,
+          };
     if (raw.nodeKind === "prompt") {
       nodes.push({
         type: "prompt",
@@ -554,6 +560,7 @@ function dryRunToolIds(): ToolIds {
     create_complaint: "__CREATE_COMPLAINT_TOOL_ID__",
     register_installation: "__REGISTER_INSTALLATION_TOOL_ID__",
     log_call: "__LOG_CALL_TOOL_ID__",
+    hangup: "tool-hangup-dry-run",
   };
 }
 
@@ -596,12 +603,13 @@ function edgeCounts(edges: FlowEdge[]): { expression: number; llm: number; defau
   return counts;
 }
 
-function printSummary(assistantId: string, flow: ParsedFlow): void {
+function printSummary(assistantId: string, flow: ParsedFlow, hangupId: string): void {
   const counts = edgeCounts(flow.edges);
   console.log(
     `assistant=${assistantId} nodes=${flow.nodes.length} edges=${flow.edges.length} ` +
       `expression=${counts.expression} llm=${counts.llm} default=${counts.default} actions=every-step`,
   );
+  console.log(`hangup=${hangupId} on N13`);
 }
 
 async function apiRequest(apiKey: string, method: string, path: string, body?: unknown): Promise<unknown> {
@@ -649,11 +657,32 @@ function listTools(payload: unknown, path: string): ApiToolResource[] {
     throw new Error(`Unexpected response from ${path}: expected a data array`);
   }
   return payload.data.map((item, index) => {
-    if (!isRecord(item) || typeof item.id !== "string" || typeof item.display_name !== "string") {
+    if (
+      !isRecord(item) || typeof item.id !== "string" || typeof item.display_name !== "string" ||
+      typeof item.type !== "string"
+    ) {
       throw new Error(`Unexpected response from ${path}: invalid tool at data[${index}]`);
     }
-    return { id: item.id, display_name: item.display_name };
+    return { id: item.id, display_name: item.display_name, type: item.type };
   });
+}
+
+async function listAllTools(apiKey: string): Promise<ApiToolResource[]> {
+  const listPath = "/ai/tools";
+  const tools: ApiToolResource[] = [];
+  let path = listPath;
+
+  while (true) {
+    const payload = await apiRequest(apiKey, "GET", path);
+    tools.push(...listTools(payload, path));
+    if (!isRecord(payload) || !isRecord(payload.meta)) return tools;
+
+    const { page_number: pageNumber, total_pages: totalPages } = payload.meta;
+    if (typeof pageNumber !== "number" || typeof totalPages !== "number" || pageNumber >= totalPages) {
+      return tools;
+    }
+    path = `${listPath}?page[number]=${pageNumber + 1}`;
+  }
 }
 
 function createdResourceId(payload: unknown, path: string): string {
@@ -673,7 +702,7 @@ async function pushTools(
   bodies: ReturnType<typeof buildToolBodies>,
 ): Promise<ToolIds> {
   const listPath = "/ai/tools";
-  const existingTools = listTools(await apiRequest(apiKey, "GET", listPath), listPath);
+  const existingTools = await listAllTools(apiKey);
   const toolIds = {} as ToolIds;
 
   for (const name of ACTION_TOOL_NAMES) {
@@ -700,6 +729,21 @@ async function pushTools(
       toolIds[name] = createdResourceId(payload, listPath);
       console.log(`${name}: recreated via DELETE ${path} and POST ${listPath}`);
     }
+  }
+
+  const hangup = existingTools.find((tool) => tool.type === "hangup");
+  if (hangup) {
+    toolIds.hangup = hangup.id;
+  } else {
+    const payload = await apiRequest(apiKey, "POST", listPath, {
+      type: "hangup",
+      display_name: "Default hangup",
+      tool_definition: {
+        description: "To be used whenever the conversation has ended and it would be appropriate to hangup the call.",
+      },
+    });
+    toolIds.hangup = createdResourceId(payload, listPath);
+    console.log(`Default hangup: created via POST ${listPath}`);
   }
 
   const probe = existingTools.find((tool) => tool.display_name === "probe_wh2");
@@ -761,7 +805,7 @@ async function main(): Promise<void> {
   if (dryRun) {
     await writeJson(MCP_PATH, buildMcpBody());
     await writeJson(ASSISTANT_PATH, buildAssistantBody(validatedFlow, DRY_RUN_MCP_ID));
-    printSummary("dry-run", validatedFlow);
+    printSummary("dry-run", validatedFlow, placeholderToolIds.hangup);
     return;
   }
 
@@ -782,7 +826,7 @@ async function main(): Promise<void> {
     tool_ids: toolIds,
     pushed_at: new Date().toISOString(),
   });
-  printSummary(assistantId, flow);
+  printSummary(assistantId, flow, toolIds.hangup);
 }
 
 main().catch((error: unknown) => {

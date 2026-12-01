@@ -4,7 +4,8 @@
   "tool_ids": {
     "create_complaint": "tool-043d34f7-79f4-4450-b624-e2287f993450",
     "register_installation": "tool-b7eea11b-46c9-4052-b8b4-02e4fe39c619",
-    "log_call": "tool-8aa97fbf-7b9f-410a-b85b-64e9dd750d8c"
+    "log_call": "tool-8aa97fbf-7b9f-410a-b85b-64e9dd750d8c",
+    "hangup": "tool-c197145f-507c-4aae-81af-e27119417232"
   },
-  "pushed_at": "2026-12-01T07:21:12.725Z"
+  "pushed_at": "2026-12-01T07:32:34.694Z"
 }
