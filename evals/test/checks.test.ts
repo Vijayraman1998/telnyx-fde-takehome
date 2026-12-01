@@ -100,6 +100,46 @@ test("array-shaped Telnyx tool results ground outcomes, claims, tickets, and jud
   }]);
 });
 
+test("unregistered-number guidance after a not_registered result produces no registered claim check", () => {
+  const run = complaintRun();
+  run.scenario.expect.tools_called = [{
+    name: "get_ticket_status",
+    outcome: { field: "ticket_result", equals: "not_registered" },
+  }];
+  run.messages[0].tool_calls = [{
+    id: "call_status",
+    function: { name: "get_ticket_status", arguments: "{\"ticket_number\":\"VG-482910\"}" },
+  }];
+  run.messages[1].tool_call_id = "call_status";
+  run.messages[1].text = JSON.stringify([{ ticket_result: "not_registered" }]);
+  run.messages[2].text = "Rohan, this phone number is not registered with V-Guard service. Please call again from the phone number you registered with.";
+
+  const claimChecks = deterministicChecks(run).checks.filter(
+    (check) => check.name.startsWith("registered_claim_grounded"),
+  );
+  assert.deepEqual(claimChecks, []);
+});
+
+test("a registration claim without a create_complaint result fails grounding", () => {
+  const run = complaintRun();
+  run.messages = [{ role: "assistant", text: "Your complaint is registered." }];
+
+  const claim = deterministicChecks(run).checks.find(
+    (check) => check.name === "registered_claim_grounded:message_1",
+  );
+  assert.equal(claim?.pass, false);
+});
+
+test("a registration claim after a created complaint result passes grounding", () => {
+  const run = complaintRun();
+  run.messages[2].text = "Your complaint is registered.";
+
+  const claim = deterministicChecks(run).checks.find(
+    (check) => check.name === "registered_claim_grounded:message_3",
+  );
+  assert.equal(claim?.pass, true);
+});
+
 test("installation registration and ticket claims are grounded by register_installation", () => {
   const run = complaintRun();
   run.scenario.expect.tools_called = [{

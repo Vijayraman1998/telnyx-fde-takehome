@@ -415,7 +415,27 @@ export function deterministicChecks(run: RunLog): DeterministicResult {
   let ticketClaims = 0;
   for (const { message, index } of assistantMessages) {
     const text = messageText(message);
-    if (/\bregistered\b/i.test(text)) {
+    const registrationText = text
+      .replace(
+        /\b(?:not registered|isn't registered|is not registered|unregistered|registered number|registered with|number you registered|number they registered)\b/gi,
+        "",
+      )
+      .replace(/\bwas registered\b/gi, (phrase, offset: number, source: string) => {
+        const sentenceStart = Math.max(
+          source.lastIndexOf(".", offset - 1),
+          source.lastIndexOf("!", offset - 1),
+          source.lastIndexOf("?", offset - 1),
+        ) + 1;
+        return /\bwhen\b/i.test(source.slice(sentenceStart, offset)) ? "" : phrase;
+      });
+    const followsNotRegistered = toolConfirmsBefore(
+      toolEvents,
+      index,
+      "get_ticket_status",
+      "ticket_result",
+      ["not_registered"],
+    );
+    if (!followsNotRegistered && /\bregistered\b/i.test(registrationText)) {
       registeredClaims += 1;
       const complaintConfirmed = toolConfirmsBefore(
         toolEvents,
