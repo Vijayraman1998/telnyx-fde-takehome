@@ -104,6 +104,7 @@ function complaintArgs(overrides: Payload = {}): Payload {
     product: "Insight-G ceiling fan",
     problem: "It only hums and does not spin",
     purchase_channel: "store",
+    purchase_place_words: "from the dealer",
     whatsapp: true,
     area: "near Forum Mall, Koramangala",
     pincode: "560034",
@@ -388,6 +389,38 @@ test("an active-warranty complaint is created immediately with no read-back argu
   assert.match(ticket?.status ?? "", /service team will call to schedule the visit/);
 });
 
+test("create_complaint purchase-place words are required and must match the channel", async () => {
+  assert.equal(complaintSchema.safeParse(complaintArgs({ purchase_place_words: undefined })).success, false);
+  const next = "You have not asked where the product was bought. Ask the caller whether they bought it online, from a store or from a canteen, wait for the answer, then call create_complaint again with their own words in purchase_place_words.";
+  const cases = [
+    { words: "from the dealer", outcome: "created" },
+    { words: "it is a fan", outcome: "missing_details" },
+  ] as const;
+
+  for (const item of cases) {
+    const { env, actor } = fakeEnvironment();
+    const caller = "+919800000001";
+    await lookup(env, {
+      product_type: "fan",
+      product: "Insight-G ceiling fan",
+      problem: "It only hums and does not spin",
+    }, caller);
+    const result = await callAction(env, "create_complaint", complaintArgs({
+      purchase_place_words: item.words,
+    }), caller);
+    assert.equal(result.complaint_result, item.outcome, item.words);
+    if (item.outcome === "created") {
+      assert.ok(result.ticket_id, item.words);
+      assert.equal((await actor.tickets(caller)).length, 1, item.words);
+    } else {
+      assert.deepEqual(result.missing, ["purchase_place_words"], item.words);
+      assert.equal(result.next, next, item.words);
+      assert.equal(result.next_step, "ask_purchase_place", item.words);
+      assert.deepEqual(await actor.tickets(caller), [], item.words);
+    }
+  }
+});
+
 test("create_complaint retries with reordered, null, and empty arguments return the cached result", async () => {
   const { env, actor, kv } = fakeEnvironment();
   const caller = "+919800000001";
@@ -583,9 +616,9 @@ test("online installation orders accept the caller's own purchase-place words an
   assert.equal((await actor.tickets(caller)).length, 0);
 });
 
-test("online installation orders reject unrelated, missing, and empty purchase-place words", async () => {
+test("online installation orders reject unrelated, store, missing, and empty purchase-place words", async () => {
   const next = "You have not asked where the product was bought. Ask the caller whether they bought it online, from a store or from a canteen, wait for the answer, then call register_installation again with their own words in purchase_place_words.";
-  for (const [label, purchasePlaceWords] of [["unrelated", "last week"], ["missing", undefined], ["empty", ""]] as const) {
+  for (const [label, purchasePlaceWords] of [["unrelated", "last week"], ["store", "the Croma store"], ["missing", undefined], ["empty", ""]] as const) {
     const { env, actor } = fakeEnvironment();
     const caller = "+919800000002";
     const result = await callAction(env, "register_installation", {
@@ -599,6 +632,34 @@ test("online installation orders reject unrelated, missing, and empty purchase-p
     assert.equal(result.next, next, label);
     assert.equal(result.next_step, "ask_purchase_place", label);
     assert.deepEqual(await actor.tickets(caller), [], label);
+  }
+});
+
+test("store and canteen installation purchase-place words must match their channels", async () => {
+  const next = "You have not asked where the product was bought. Ask the caller whether they bought it online, from a store or from a canteen, wait for the answer, then call register_installation again with their own words in purchase_place_words.";
+  const cases = [
+    { label: "store mismatch", args: installationArgs({ purchase_place_words: "new V-Guard water heater" }), outcome: "missing_details" },
+    { label: "store match", args: installationArgs({ purchase_place_words: "a shop near my house" }), outcome: "registered" },
+    { label: "canteen match", args: installationArgs({ purchase_channel: "canteen", purchase_place_words: "CSD canteen" }), outcome: "registered" },
+  ] as const;
+
+  for (const item of cases) {
+    const { env, actor } = fakeEnvironment();
+    const caller = "+919800000002";
+    if (item.outcome === "registered") {
+      await callTool(env, "check_pincode", { pincode: "560001" }, caller);
+    }
+    const result = await callAction(env, "register_installation", item.args, caller);
+    assert.equal(result.installation_result, item.outcome, item.label);
+    if (item.outcome === "missing_details") {
+      assert.deepEqual(result.missing, ["purchase_place_words"], item.label);
+      assert.equal(result.next, next, item.label);
+      assert.equal(result.next_step, "ask_purchase_place", item.label);
+      assert.deepEqual(await actor.tickets(caller), [], item.label);
+    } else {
+      assert.ok(result.ticket_id, item.label);
+      assert.equal((await actor.tickets(caller)).length, 1, item.label);
+    }
   }
 });
 
@@ -710,7 +771,7 @@ test("a new visit area with the file pincode asks for the new pincode and create
   const area = "my mother's flat on M G Road, near the metro station";
   const cases = [
     { name: "create_complaint", resultField: "complaint_result", args: complaintArgs({ area }) },
-    { name: "register_installation", resultField: "installation_result", args: installationArgs({ area, purchase_channel: "canteen" }) },
+    { name: "register_installation", resultField: "installation_result", args: installationArgs({ area, purchase_channel: "canteen", purchase_place_words: "CSD canteen" }) },
   ] as const;
 
   for (const item of cases) {
@@ -735,7 +796,7 @@ test("a checked pincode for a new visit area creates tickets with the matching a
   const area = "my mother's flat on M G Road, near the metro station";
   const cases = [
     { name: "create_complaint", resultField: "complaint_result", outcome: "created", args: complaintArgs({ area }) },
-    { name: "register_installation", resultField: "installation_result", outcome: "registered", args: installationArgs({ area, purchase_channel: "canteen" }) },
+    { name: "register_installation", resultField: "installation_result", outcome: "registered", args: installationArgs({ area, purchase_channel: "canteen", purchase_place_words: "CSD canteen" }) },
   ] as const;
 
   for (const item of cases) {
@@ -862,6 +923,7 @@ test("a second complaint for a different product creates a second ticket and ask
     product: "geyser",
     problem: "It is not heating",
     purchase_channel: "canteen",
+    purchase_place_words: "CSD canteen",
     whatsapp: false,
   }), caller);
   assert.equal(second.complaint_result, "created");
@@ -933,6 +995,7 @@ test("a duplicate complaint does not block installation and status lists both ti
     area: "Panampilly Nagar, Kochi",
     pincode: "682017",
     purchase_channel: "canteen",
+    purchase_place_words: "CSD canteen",
     whatsapp: false,
   }), caller);
   assert.equal(installation.installation_result, "registered");

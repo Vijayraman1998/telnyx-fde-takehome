@@ -51,27 +51,41 @@ const ONLINE_PURCHASE_PLACE_WORDS = [
   "online", "amazon", "flipkart", "website", "app", "internet", "ecommerce", "e-commerce",
   "meesho", "jiomart", "tata cliq", "tatacliq", "ordered",
 ];
-const PURCHASE_PLACE_WORDS_NEXT = "You have not asked where the product was bought. Ask the caller whether they bought it online, from a store or from a canteen, wait for the answer, then call register_installation again with their own words in purchase_place_words.";
+const STORE_PURCHASE_PLACE_WORDS = [
+  "store", "shop", "showroom", "dealer", "mall", "market", "outlet", "retailer", "electronics",
+  "reliance", "croma", "vijay sales", "girias", "sangeetha", "poorvika", "big bazaar", "more", "dmart", "local",
+];
+const CANTEEN_PURCHASE_PLACE_WORDS = [
+  "canteen", "csd", "military", "army", "navy", "air force", "defence", "defense",
+];
 
-function missingPurchasePlaceWordsResult(): JsonObject {
+function missingPurchasePlaceWordsResult(
+  resultField: "installation_result" | "complaint_result",
+): JsonObject {
+  const toolName = resultField === "installation_result" ? "register_installation" : "create_complaint";
   return {
-    installation_result: "missing_details",
+    [resultField]: "missing_details",
     missing: ["purchase_place_words"],
-    next: PURCHASE_PLACE_WORDS_NEXT,
+    next: "You have not asked where the product was bought. Ask the caller whether they bought it online, from a store or from a canteen, wait for the answer, then call " +
+      `${toolName} again with their own words in purchase_place_words.`,
   };
 }
 
 export function purchasePlaceWordsGuard(args: {
   purchase_channel?: unknown;
   purchase_place_words?: unknown;
-}): JsonObject | null {
+}, resultField: "installation_result" | "complaint_result" = "installation_result"): JsonObject | null {
   const words = typeof args.purchase_place_words === "string" ? args.purchase_place_words.trim().toLowerCase() : "";
-  if (words.length > 0 &&
-      (args.purchase_channel !== "online" ||
-       ONLINE_PURCHASE_PLACE_WORDS.some((allowed) => words.includes(allowed)))) {
-    return null;
-  }
-  return missingPurchasePlaceWordsResult();
+  if (words.length === 0) return missingPurchasePlaceWordsResult(resultField);
+  const allowedWords = args.purchase_channel === "online"
+    ? ONLINE_PURCHASE_PLACE_WORDS
+    : args.purchase_channel === "store"
+      ? STORE_PURCHASE_PLACE_WORDS
+      : args.purchase_channel === "canteen"
+        ? CANTEEN_PURCHASE_PLACE_WORDS
+        : undefined;
+  if (!allowedWords || allowedWords.some((allowed) => words.includes(allowed))) return null;
+  return missingPurchasePlaceWordsResult(resultField);
 }
 
 function errorResult(next: string): JsonObject {

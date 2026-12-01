@@ -107,6 +107,10 @@ function pincodeGuard(
 }
 
 function complaintGuard(args: JsonObject, progress: Progress, caller: string | null): JsonObject | null {
+  if (args.purchase_channel !== undefined) {
+    const purchasePlaceWordsError = purchasePlaceWordsGuard(args, "complaint_result");
+    if (purchasePlaceWordsError) return purchasePlaceWordsError;
+  }
   if (!progress.product || progress.product.product_type !== args.product_type) {
     return { complaint_result: "blocked", reason: "product_lookup_required" };
   }

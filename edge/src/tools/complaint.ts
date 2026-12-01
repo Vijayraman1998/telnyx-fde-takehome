@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { PRODUCT_TYPES, PURCHASE_CHANNELS } from "../seed";
 import { ticketSpoken } from "../spoken";
+import { purchasePlaceWordsGuard } from "./booking";
 import {
   areaMatchesOnFile,
   chargeNoteSpoken,
@@ -25,11 +26,15 @@ export const complaintSchema = z.object({
   product: z.string().min(1),
   problem: z.string().min(1),
   purchase_channel: z.enum(PURCHASE_CHANNELS),
+  purchase_place_words: z.string().trim().min(1).optional(),
   whatsapp: z.boolean().optional(),
   area: z.string().min(1),
   pincode: z.string().regex(/^\d{6}$/).optional(),
   pincode_unknown: z.boolean().optional(),
-}).strict().refine((args) => args.whatsapp !== undefined, {
+}).strict().refine((args) => args.purchase_channel === undefined || args.purchase_place_words !== undefined, {
+  message: "purchase_place_words is required when purchase_channel is given",
+  path: ["purchase_place_words"],
+}).refine((args) => args.whatsapp !== undefined, {
   message: "whatsapp is required",
   path: ["whatsapp"],
 }).refine((args) => args.pincode !== undefined || args.pincode_unknown === true, {
@@ -58,6 +63,9 @@ export const complaintValidationError = (_args: unknown, issues: readonly Valida
 export const complaintSystemError = (): JsonObject => errorResult(SYSTEM_ERROR_NEXT);
 
 export async function createComplaint(args: Args, context: ToolContext): Promise<JsonObject> {
+  const purchasePlaceWordsError = purchasePlaceWordsGuard(args, "complaint_result");
+  if (purchasePlaceWordsError) return purchasePlaceWordsError;
+
   const customer = customerFor(context.meta.caller);
   const matchedOnFile = findCustomerProduct(args.product, customer);
   const onFile = matchedOnFile?.type === args.product_type ? matchedOnFile : undefined;
