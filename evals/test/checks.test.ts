@@ -110,7 +110,7 @@ test("installation registration and ticket claims are grounded by register_insta
     id: "call_installation",
     function: {
       name: "register_installation",
-      arguments: "{\"product_type\":\"inverter\",\"product\":\"inverter\",\"purchase_channel\":\"store\",\"purchase_date\":\"last week\",\"whatsapp\":true,\"area\":\"M G Road\",\"pincode\":\"560001\"}",
+      arguments: "{\"product_type\":\"inverter\",\"product\":\"inverter\",\"purchase_channel\":\"store\",\"purchase_place_words\":\"a shop near my house\",\"purchase_date\":\"last week\",\"whatsapp\":true,\"area\":\"M G Road\",\"pincode\":\"560001\"}",
     },
   }];
   run.messages[1].tool_call_id = "call_installation";

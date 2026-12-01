@@ -1,5 +1,6 @@
 import { nextStep, type Progress } from "./steps";
 import { TOOLS } from "./tools";
+import { purchasePlaceWordsGuard } from "./tools/booking";
 import {
   areaMatchesOnFile,
   asObject,
@@ -120,7 +121,7 @@ function actionPrerequisite(
 ): JsonObject | null {
   if (name === "create_complaint") return complaintGuard(args, progress, caller);
   if (name === "register_installation") {
-    return pincodeGuard(args, progress, caller, "installation_result");
+    return purchasePlaceWordsGuard(args) ?? pincodeGuard(args, progress, caller, "installation_result");
   }
   if (name === "log_call" && args.reason_type === "overdue_ticket" && !progress.ticket_overdue) {
     return {

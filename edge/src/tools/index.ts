@@ -33,6 +33,10 @@ const purchaseChannel = {
   enum: PURCHASE_CHANNELS,
   description: "exactly what the caller said when asked where they bought it; never assume online",
 };
+const purchasePlaceWords = {
+  type: "string",
+  description: "The caller's own words when asked where they bought it, for example 'from Amazon' or 'the Reliance Digital shop'. Ask the caller; never fill this in yourself.",
+};
 const whatsapp = { type: "boolean", description: "true if the caller said this number has WhatsApp" };
 const area = {
   type: "string",
@@ -136,6 +140,7 @@ export const TOOLS: ToolDefinition[] = [
         product,
         model,
         purchase_channel: purchaseChannel,
+        purchase_place_words: purchasePlaceWords,
         purchase_date: {
           type: "string",
           description: "required for store or canteen purchases: when the caller said they bought it, as YYYY-MM-DD or YYYY-MM, or their words if only rough",
@@ -145,7 +150,7 @@ export const TOOLS: ToolDefinition[] = [
         pincode: { ...pincode, description: "required for store or canteen purchases unless pincode_unknown is true: six digits the caller said, or the pincode on file if they chose that address; never guess" },
         pincode_unknown: { ...pincodeUnknown, description: "for store or canteen purchases, true when the caller said they do not know the pincode of the visit address" },
       },
-      required: ["product_type", "product", "purchase_channel"],
+      required: ["product_type", "product", "purchase_channel", "purchase_place_words"],
       additionalProperties: false,
     },
     schema: installationSchema,

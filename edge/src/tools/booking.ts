@@ -22,6 +22,7 @@ export const installationSchema = z.object({
   product: z.string().min(1),
   model: z.string().min(1).optional(),
   purchase_channel: z.enum(PURCHASE_CHANNELS),
+  purchase_place_words: z.string().trim().min(1),
   purchase_date: z.string().min(1).optional(),
   whatsapp: z.boolean().optional(),
   area: z.string().min(1).optional(),
@@ -46,6 +47,33 @@ export const installationSchema = z.object({
   });
 type Args = z.infer<typeof installationSchema>;
 
+const ONLINE_PURCHASE_PLACE_WORDS = [
+  "online", "amazon", "flipkart", "website", "app", "internet", "ecommerce", "e-commerce",
+  "meesho", "jiomart", "tata cliq", "tatacliq", "ordered",
+];
+const PURCHASE_PLACE_WORDS_NEXT = "You have not asked where the product was bought. Ask the caller whether they bought it online, from a store or from a canteen, wait for the answer, then call register_installation again with their own words in purchase_place_words.";
+
+function missingPurchasePlaceWordsResult(): JsonObject {
+  return {
+    installation_result: "missing_details",
+    missing: ["purchase_place_words"],
+    next: PURCHASE_PLACE_WORDS_NEXT,
+  };
+}
+
+export function purchasePlaceWordsGuard(args: {
+  purchase_channel?: unknown;
+  purchase_place_words?: unknown;
+}): JsonObject | null {
+  const words = typeof args.purchase_place_words === "string" ? args.purchase_place_words.trim().toLowerCase() : "";
+  if (words.length > 0 &&
+      (args.purchase_channel !== "online" ||
+       ONLINE_PURCHASE_PLACE_WORDS.some((allowed) => words.includes(allowed)))) {
+    return null;
+  }
+  return missingPurchasePlaceWordsResult();
+}
+
 function errorResult(next: string): JsonObject {
   return {
     installation_result: "error",
@@ -63,6 +91,9 @@ export const installationValidationError = (_args: unknown, issues: readonly Val
 export const installationSystemError = (): JsonObject => errorResult(SYSTEM_ERROR_NEXT);
 
 export async function registerInstallation(args: Args, context: ToolContext): Promise<JsonObject> {
+  const purchasePlaceWordsError = purchasePlaceWordsGuard(args);
+  if (purchasePlaceWordsError) return purchasePlaceWordsError;
+
   const existing = await retryState(() => desk(context.env).openInstallation(
     context.meta.caller ?? "",
     args.product_type,

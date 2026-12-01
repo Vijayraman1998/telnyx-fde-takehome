@@ -223,7 +223,7 @@ function systemFailure(result: JsonObject): boolean {
 function missingDetailsStep(progress: Progress, toolName: string, result: JsonObject): NextStep {
   const fields = Array.isArray(result.missing) ? result.missing : [];
   const first = fields.find((field): field is string => typeof field === "string");
-  if (first === "purchase_channel") return "ask_purchase_place";
+  if (first === "purchase_channel" || first === "purchase_place_words") return "ask_purchase_place";
   if (first === "whatsapp") return "ask_whatsapp";
   if (first === "purchase_date") return "installation_details";
   if (first === "first_name") return "identify_caller";

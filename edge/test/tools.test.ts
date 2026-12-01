@@ -116,6 +116,7 @@ function installationArgs(overrides: Payload = {}): Payload {
     product_type: "inverter",
     product: "V-Guard inverter",
     purchase_channel: "store",
+    purchase_place_words: "a shop near my house",
     purchase_date: "last week",
     whatsapp: true,
     area: "M G Road, near the metro station",
@@ -564,13 +565,14 @@ test("complaint guards require the same looked-up product and a checked new pinc
   assert.equal(created.complaint_result, "created");
 });
 
-test("online installation orders need only three fields and create nothing", async () => {
+test("online installation orders accept the caller's own purchase-place words and create nothing", async () => {
   const { env, actor } = fakeEnvironment();
   const caller = "+919800000002";
   const args = {
     product_type: "inverter",
     product: "Prime 1250 inverter",
     purchase_channel: "online",
+    purchase_place_words: "from Amazon",
   };
   assert.equal(installationSchema.safeParse(args).success, true);
   const result = await callAction(env, "register_installation", args, caller);
@@ -581,6 +583,25 @@ test("online installation orders need only three fields and create nothing", asy
   assert.equal((await actor.tickets(caller)).length, 0);
 });
 
+test("online installation orders reject unrelated, missing, and empty purchase-place words", async () => {
+  const next = "You have not asked where the product was bought. Ask the caller whether they bought it online, from a store or from a canteen, wait for the answer, then call register_installation again with their own words in purchase_place_words.";
+  for (const [label, purchasePlaceWords] of [["unrelated", "last week"], ["missing", undefined], ["empty", ""]] as const) {
+    const { env, actor } = fakeEnvironment();
+    const caller = "+919800000002";
+    const result = await callAction(env, "register_installation", {
+      product_type: "inverter",
+      product: "Prime 1250 inverter",
+      purchase_channel: "online",
+      ...(purchasePlaceWords === undefined ? {} : { purchase_place_words: purchasePlaceWords }),
+    }, caller);
+    assert.equal(result.installation_result, "missing_details", label);
+    assert.deepEqual(result.missing, ["purchase_place_words"], label);
+    assert.equal(result.next, next, label);
+    assert.equal(result.next_step, "ask_purchase_place", label);
+    assert.deepEqual(await actor.tickets(caller), [], label);
+  }
+});
+
 test("an open installation duplicate wins over the online-order branch", async () => {
   const { env, actor } = fakeEnvironment();
   const caller = "+919800000004";
@@ -588,6 +609,7 @@ test("an open installation duplicate wins over the online-order branch", async (
     product_type: "inverter",
     product: "Prime 1250 inverter",
     purchase_channel: "online",
+    purchase_place_words: "from Amazon",
   }, caller);
   assert.equal(result.installation_result, "duplicate");
   assert.equal(result.ticket_id, "VG-731604");
