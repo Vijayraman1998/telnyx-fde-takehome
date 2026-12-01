@@ -38,7 +38,7 @@ Everything server-side is one Edge Compute function (`edge/`), shipped with `tel
 | Conversation Workflow | 11 prompt nodes and 1 speak node. Expression edges route on dynamic variables such as `is_registered`, and LLM edges route on the caller's intent. | `assistant/prompts.md` (source), `assistant/assistant.json` (generated) |
 | Dynamic variables webhook | Runs at call start and returns the caller's first name, products on file, address and pincode from the calling number. Routing uses `is_registered`. | `edge/src/dv.ts` |
 | MCP server | Four read tools: `get_caller_profile`, `check_pincode`, `lookup_product`, `get_ticket_status`. | `edge/src/mcp.ts`, `edge/src/tools/` |
-| Webhook action tools | Three write tools: `create_complaint`, `register_installation`, `log_call`. Their schemas use enums for `product_type`, `purchase_channel` and `reason_type`. | `edge/src/tools/`, `assistant/tools.json` |
+| Webhook action tools | Three write tools: `create_complaint`, `register_installation`, `log_call`. Their schemas use enums for `product_type`, `purchase_channel` and `reason_type`. An online install also needs the caller's own words in `purchase_place_words`, so the model can't skip asking where the product was bought. | `edge/src/tools/`, `assistant/tools.json` |
 | Actor | `ServiceDesk` owns tickets, call logs and per-conversation progress. Every ticket creation is a read-modify-write that checks for duplicates first. | `edge/src/desk.ts` |
 | KV | Idempotency cache for the action webhooks. A retried webhook returns the stored result instead of creating a second ticket or log. Entries expire after 15 minutes. | `edge/src/run.ts` |
 
@@ -139,7 +139,7 @@ Use `--dry-run` to only generate `assistant/assistant.json`.
 ## How this was built
 
 The product code under `edge/`, `scripts/` and `evals/` was written by OpenCode with Telnyx-hosted models, mostly
-Kimi-K3.1-Pro, with GLM-5.3 for some fixes. Each change started from a written task prompt; all 23 are in
+Kimi-K3.1-Pro, with GLM-5.3 for some fixes. Each change started from a written task prompt; all 25 are in
 `docs/opencode-prompts/`. `docs/opencode-log.md` records what each run did and what was accepted.
 
 Claude (Anthropic) worked as architect and reviewer:
