@@ -135,17 +135,21 @@ test("admin reset is disabled without a secret and requires the configured token
     ...(token === undefined ? {} : { headers: { "x-admin-token": token } }),
   }), env);
 
+  assert.equal((await request()).status, 503);
   for (const configuredToken of [undefined, ""]) {
-    env.ADMIN_TOKEN = configuredToken;
+    env.SECRETS = { get: async (name) => name === "ADMIN_TOKEN" ? configuredToken ?? "" : "" };
     const response = await request();
     assert.equal(response.status, 503);
     assert.deepEqual(await response.json(), { error: "Reset disabled" });
   }
 
-  env.ADMIN_TOKEN = "reset-secret";
+  env.SECRETS = { get: async (name) => name === "ADMIN_TOKEN" ? "reset-secret" : "" };
   assert.equal((await request()).status, 401);
   assert.equal((await request("wrong-secret")).status, 401);
   assert.equal((await request("reset-secret")).status, 200);
+
+  env.SECRETS = { get: async () => { throw new Error("Secret unavailable"); } };
+  assert.equal((await request("reset-secret")).status, 503);
 });
 
 test("debug captures require a configured, matching debug token", async () => {
@@ -154,16 +158,20 @@ test("debug captures require a configured, matching debug token", async () => {
     ...(token === undefined ? {} : { headers: { "x-debug-token": token } }),
   }), env);
 
+  assert.equal((await request()).status, 401);
   for (const configuredToken of [undefined, ""]) {
-    env.DEBUG_TOKEN = configuredToken;
+    env.SECRETS = { get: async (name) => name === "DEBUG_TOKEN" ? configuredToken ?? "" : "" };
     assert.equal((await request()).status, 401);
   }
 
-  env.DEBUG_TOKEN = "debug-secret";
+  env.SECRETS = { get: async (name) => name === "DEBUG_TOKEN" ? "debug-secret" : "" };
   assert.equal((await request("wrong-secret")).status, 401);
   const authorized = await request("debug-secret");
   assert.equal(authorized.status, 200);
   assert.deepEqual(await authorized.json(), { records: [] });
+
+  env.SECRETS = { get: async () => { throw new Error("Secret unavailable"); } };
+  assert.equal((await request("debug-secret")).status, 401);
 });
 
 test("capture redacts token headers and masks all ten-plus-digit phone numbers", async () => {

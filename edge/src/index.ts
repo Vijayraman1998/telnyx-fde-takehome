@@ -8,6 +8,14 @@ import { asObject } from "./tools/common";
 
 type LogDetails = McpLogDetails & ActionLogDetails;
 
+async function secret(env: Env, name: "ADMIN_TOKEN" | "DEBUG_TOKEN"): Promise<string> {
+  try {
+    return await env.SECRETS.get(name);
+  } catch {
+    return "";
+  }
+}
+
 async function callerHash(caller: string | null | undefined): Promise<string | null> {
   if (!caller) return null;
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(caller));
@@ -47,7 +55,7 @@ async function route(req: Request, env: Env, url: URL, details: LogDetails, star
       return Response.json({ ok: true });
 
     case "GET /spike/debug": {
-      const debugToken = env.DEBUG_TOKEN;
+      const debugToken = await secret(env, "DEBUG_TOKEN");
       if (!debugToken || req.headers.get("x-debug-token") !== debugToken) {
         details.outcome = "unauthorized";
         return Response.json({ error: "Unauthorized" }, { status: 401 });
@@ -119,11 +127,12 @@ async function route(req: Request, env: Env, url: URL, details: LogDetails, star
     }
 
     case "POST /admin/reset": {
-      if (!env.ADMIN_TOKEN) {
+      const adminToken = await secret(env, "ADMIN_TOKEN");
+      if (!adminToken) {
         details.outcome = "reset_disabled";
         return Response.json({ error: "Reset disabled" }, { status: 503 });
       }
-      if (req.headers.get("x-admin-token") !== env.ADMIN_TOKEN) {
+      if (req.headers.get("x-admin-token") !== adminToken) {
         details.outcome = "unauthorized";
         return Response.json({ error: "Unauthorized" }, { status: 401 });
       }
