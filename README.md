@@ -88,8 +88,8 @@ per-actor prefix, so they stay unique without a global lock.
 
 Mock callers for testing are in `edge/src/seed.ts`:
 - Kavya, +919800000001, Koramangala, with a fan in warranty;
-- Rahul, +919800000003, Kochi, with an on-track installation;
-- Meera, +919800000004, Chennai, with an overdue stabiliser complaint.
+- Rahul, +919800000003, Kochi, with an overdue stabiliser complaint;
+- Meera, +919800000004, Chennai, with an inverter installation on track.
 
 Any other number is treated as a new caller.
 
