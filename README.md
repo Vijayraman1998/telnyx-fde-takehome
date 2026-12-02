@@ -221,6 +221,9 @@ the prompt tokens each call sent.
 
 ## Known limits
 
+- The purchase month is not checked against the caller's words. In the sample full-call run, the model passed a
+  purchase month the caller never said, so an out-of-warranty water heater got the in-warranty charge note. The fix is the
+  same caller's-words check used for the pincode and purchase place, or using the purchase date from the product on file.
 - English only, by design. A caller who asks for another language is logged for a call-back.
 - Chat-based evals process edges after the reply, while voice processes them within the turn. The voice smoke test
   covers the main flows, but some routing can still differ between the two.
