@@ -21,3 +21,16 @@ The six failures fall into these groups:
 Earlier runs on the same day scored 14 of 17 (task 25 build) and showed that results vary from run to run with a
 simulated caller. The scenarios that exercise the server guards pass consistently: duplicates, new-address pincode,
 safety, overdue escalation, the online/store/canteen check, and the full install → complaint → status call.
+
+## Added after the fixes (1 Dec 2026, targeted reruns)
+
+Two timelines from targeted reruns after the later fixes. They come from separate runs, not from the run in
+`report.md` above.
+
+| Timeline | What it shows |
+|---|---|
+| [`installation-pincode-unknown-FIXED.md`](timelines/installation-pincode-unknown-FIXED.md) | The same scenario as the pincode defect above, after tasks 27 and 28. The bot asks for the pincode as a separate question, the caller says "I don't know the pincode", and the bot registers the installation with the location to be confirmed. No pincode is invented. From run `20261201-pincode`, 5 of 5 pincode scenarios passed. |
+| [`status-unregistered-caller.md`](timelines/status-unregistered-caller.md) | A caller from an unregistered number asks for a complaint's status. The status tool returns `not_registered`, and the bot asks them to call again from their registered number, without asking for a ticket number (task 32). From run `20261201-unreg2`. |
+
+Both were recorded before the rename, so the assistant is still called Arjun in them.
+
