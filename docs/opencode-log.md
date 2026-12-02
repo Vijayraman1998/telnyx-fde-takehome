@@ -113,6 +113,13 @@ hung two runs.
   hand, then moved into the push script so every deploy sets it. One run.
 - Task 31 (the mock customer on +919800000001 renamed from Priya to Kavya, because the assistant is now called Priya to
   match its female voice): one run.
+- Task 32 (an unregistered number asking for a ticket status): the server returns `not_registered` when the calling
+  number has no customer record and no tickets, and the bot asks the caller to call again from their registered number,
+  then says goodbye. One run. A rerun also showed the request had been routed to the new-complaint step, which was fixed
+  in the prompt edges.
+- Task 33 (the eval check for "registered" claims): the check counted "this number is not registered" as a claim that a
+  ticket was created. It now ignores "not registered", "registered number" and similar phrases, and any message after a
+  `not_registered` status result. One run.
 
 Each task was reviewed by Claude against its prompt before commit. A change was accepted only when the prompt's own
 checks passed (`tsc`, `node:test` in `edge/` and `evals/`, and the push-assistant dry run).
