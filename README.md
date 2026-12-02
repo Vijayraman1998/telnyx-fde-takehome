@@ -175,6 +175,25 @@ An interactive version with hover details and a table view is in
 
 Outside inference, AI voice assistant minutes cost $0.40 (398 seconds) and text-to-speech was free.
 
+**By activity: building the code versus running the simulation (estimate).** The usage report can't separate OpenCode
+from the eval correctness judge, because both called Kimi-K3.1-Pro with the same key. The judge makes one call per
+scenario it scores, and the eval reports show about 150 judgments (141 in the saved reports, plus re-judging), at about
+$0.032 per Kimi call. The same method matches the naturalness judge: 136 MiniMax calls for its 125-plus judgments.
+
+| Activity | What it covers | Cost (USD) | Share |
+|---|---|---:|---:|
+| **OpenCode: writing the code** | Kimi-K3.1-Pro calls not made by the judge (33 tasks and their resumes), plus a few GLM-5.3 fixes and one-off model checks | **≈ 45.9** | **≈ 83%** |
+| **Simulation: the eval runs** | | **≈ 9.1** | **≈ 17%** |
+| &nbsp;&nbsp;Correctness judge | Kimi-K3.1-Pro, about 150 judgments | ≈ 4.8 | |
+| &nbsp;&nbsp;The assistant answering | gpt-5.4-mini replies in the simulated conversations | 2.76 | |
+| &nbsp;&nbsp;Simulated caller | GLM-5.3 playing each caller persona | 0.97 | |
+| &nbsp;&nbsp;Post-call insights | Llama-3.3-70B, run by Telnyx after every conversation | 0.42 | |
+| &nbsp;&nbsp;Naturalness judge | MiniMax-M3 | 0.11 | |
+| Voice test calls | AI voice assistant minutes (398 seconds) | 0.40 | |
+
+These figures come from an hourly pull of the same report, taken a day later, so they include a few late records and
+add up to about $55.1 rather than $54.89.
+
 **Why so much:** Kimi-K3.1-Pro is Telnyx's strongest coding model, and every OpenCode run sends the codebase context
 back and forth, with resumes repeating it. I chose it so each task would land in one run. The usage report cannot split
 Kimi between OpenCode and the judge, because both used the same key and the same `chat-completions-api` use case. The

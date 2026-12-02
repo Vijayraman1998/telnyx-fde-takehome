@@ -84,6 +84,23 @@ td.n, th.n { text-align: right; }
   </div>
 
   <div class="card">
+    <h2>By activity: building the code vs running the simulation</h2>
+    <p class="note">Estimate. OpenCode and the correctness judge both used Kimi-K3.1-Pro with the same key, so the judge's
+    share is its call count (about 150 judgments, one call each) times the average Kimi call cost (about $0.032).</p>
+    <div id="acts"></div>
+    <table style="margin-top:10px">
+      <thead><tr><th>Simulation part</th><th class="n">Cost</th></tr></thead>
+      <tbody>
+        <tr><td>Correctness judge (Kimi-K3.1-Pro)</td><td class="n">≈ $4.80</td></tr>
+        <tr><td>The assistant answering (gpt-5.4-mini)</td><td class="n">$2.76</td></tr>
+        <tr><td>Simulated caller (GLM-5.3)</td><td class="n">$0.97</td></tr>
+        <tr><td>Post-call insights (Llama-3.3-70B)</td><td class="n">$0.42</td></tr>
+        <tr><td>Naturalness judge (MiniMax-M3)</td><td class="n">$0.11</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="card">
     <h2>Inference cost by day</h2>
     <p class="note">USD. 30 Nov was the main build; 1 Dec was fixes and eval runs.</p>
     <div id="days"></div>
@@ -134,7 +151,7 @@ td.n, th.n { text-align: right; }
 <div class="tip" id="tip" role="status"></div>
 </div>
 <script>
-const DATA = {"rows": [{"name": "Kimi-K3.1-Pro", "use": "OpenCode coding + correctness judge", "cost": 50.68, "calls": 1588, "tokens": 1448869}, {"name": "gpt-5.4-mini", "use": "the assistant's own replies", "cost": 2.67, "calls": 2535, "tokens": 148431}, {"name": "GLM-5.3", "use": "simulated eval caller, some fixes", "cost": 1.0, "calls": 1247, "tokens": 202343}, {"name": "Llama-3.3-70B", "use": "post-call insights", "cost": 0.41, "calls": 1584, "tokens": 154451}, {"name": "MiniMax-M3", "use": "naturalness judge", "cost": 0.11, "calls": 136, "tokens": 80594}, {"name": "Other (5 models)", "use": "one-off model checks", "cost": 0.01, "calls": 28, "tokens": 9535}], "days": [{"day": "30 Nov 2026", "cost": 41.58, "calls": 4038}, {"day": "1 Dec 2026", "cost": 13.31, "calls": 3079}]};
+const DATA = {"rows": [{"name": "Kimi-K3.1-Pro", "use": "OpenCode coding + correctness judge", "cost": 50.68, "calls": 1588, "tokens": 1448869}, {"name": "gpt-5.4-mini", "use": "the assistant's own replies", "cost": 2.67, "calls": 2535, "tokens": 148431}, {"name": "GLM-5.3", "use": "simulated eval caller, some fixes", "cost": 1.0, "calls": 1247, "tokens": 202343}, {"name": "Llama-3.3-70B", "use": "post-call insights", "cost": 0.41, "calls": 1584, "tokens": 154451}, {"name": "MiniMax-M3", "use": "naturalness judge", "cost": 0.11, "calls": 136, "tokens": 80594}, {"name": "Other (5 models)", "use": "one-off model checks", "cost": 0.01, "calls": 28, "tokens": 9535}], "days": [{"day": "30 Nov 2026", "cost": 41.58, "calls": 4038}, {"day": "1 Dec 2026", "cost": 13.31, "calls": 3079}], "acts": [{"name": "OpenCode: writing the code", "use": "Kimi calls not made by the judge, plus small fixes", "cost": 45.99, "calls": 1438}, {"name": "Simulation: the eval runs", "use": "judge, assistant replies, simulated caller, insights", "cost": 9.07, "calls": 5831}]};
 const fmt = (n) => "$" + n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const tip = document.getElementById("tip");
 function rows(el, items, label, extra) {
@@ -159,6 +176,8 @@ rows(document.getElementById("bars"), DATA.rows,
   (d) => `<b>${d.name}</b>${fmt(d.cost)} · ${(d.cost / total * 100).toFixed(1)}% of total<br>${d.calls.toLocaleString("en-US")} calls · ${d.tokens.toLocaleString("en-US")} completion tokens`);
 rows(document.getElementById("days"), DATA.days, (d) => d.day,
   (d) => `<b>${d.day}</b>${fmt(d.cost)} · ${d.calls.toLocaleString("en-US")} calls`);
+rows(document.getElementById("acts"), DATA.acts, (d) => `${d.name}<span class="use">${d.use}</span>`,
+  (d) => `<b>${d.name}</b>${fmt(d.cost)} · ${(d.cost / total * 100).toFixed(0)}% of inference`);
 const tbl = document.getElementById("tbl");
 tbl.innerHTML = `<table><thead><tr><th>Model</th><th>Used for</th><th class="n">Cost</th><th class="n">Calls</th><th class="n">Completion tokens</th></tr></thead><tbody>${
   DATA.rows.map((d) => `<tr><td>${d.name}</td><td>${d.use}</td><td class="n">${fmt(d.cost)}</td><td class="n">${d.calls.toLocaleString("en-US")}</td><td class="n">${d.tokens.toLocaleString("en-US")}</td></tr>`).join("")
